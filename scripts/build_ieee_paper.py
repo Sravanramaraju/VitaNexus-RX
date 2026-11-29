@@ -1,13 +1,13 @@
-import os
 from pathlib import Path
 import docx
 from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 DOCS_DIR = Path(__file__).resolve().parents[1] / "docs"
+
 
 def set_cell_shading(cell, fill_hex):
     properties = cell._tc.get_or_add_tcPr()
@@ -17,7 +17,8 @@ def set_cell_shading(cell, fill_hex):
         properties.append(shading)
     shading.set(qn("w:fill"), fill_hex)
 
-def set_cell_margins(cell, top=80, start=100, bottom=80, end=100):
+
+def set_cell_margins(cell, top=70, start=90, bottom=70, end=90):
     properties = cell._tc.get_or_add_tcPr()
     margins = properties.first_child_found_in("w:tcMar")
     if margins is None:
@@ -30,6 +31,7 @@ def set_cell_margins(cell, top=80, start=100, bottom=80, end=100):
             margins.append(element)
         element.set(qn("w:w"), str(value))
         element.set(qn("w:type"), "dxa")
+
 
 def set_table_borders(table, color="D3D3D3"):
     tblPr = table._tbl.tblPr
@@ -44,12 +46,12 @@ def set_table_borders(table, color="D3D3D3"):
         border.set(qn("w:space"), "0")
         border.set(qn("w:color"), color)
         borders.append(border)
-    # Remove vertical inside borders for a clean academic look
     insideV = OxmlElement("w:insideV")
     insideV.set(qn("w:val"), "none")
     borders.append(insideV)
 
-def format_cell(cell, text, bold=False, italic=False, font_size=8.0, color=(0,0,0), align=WD_ALIGN_PARAGRAPH.LEFT):
+
+def format_cell(cell, text, bold=False, italic=False, font_size=7.8, color=(0, 0, 0), align=WD_ALIGN_PARAGRAPH.LEFT):
     cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
     p = cell.paragraphs[0]
     p.alignment = align
@@ -63,16 +65,16 @@ def format_cell(cell, text, bold=False, italic=False, font_size=8.0, color=(0,0,
     run.font.italic = italic
     run.font.color.rgb = RGBColor(*color)
 
+
 def build_paper():
     doc = docx.Document()
 
-    # Base Normal Style
-    normal_style = doc.styles['Normal']
-    normal_style.font.name = 'Times New Roman'
+    normal_style = doc.styles["Normal"]
+    normal_style.font.name = "Times New Roman"
     normal_style.font.size = Pt(10)
     normal_style.font.color.rgb = RGBColor(0, 0, 0)
 
-    # SECTION 0: Title, Authors, Abstract, Index Terms (Single Column)
+    # SECTION 0: Single-Column Title & Author Header (Standard IEEE two-column front matter)
     sec0 = doc.sections[0]
     sec0.page_width = Inches(8.5)
     sec0.page_height = Inches(11.0)
@@ -81,90 +83,39 @@ def build_paper():
     sec0.left_margin = Inches(0.65)
     sec0.right_margin = Inches(0.65)
 
-    # 1. Document Title
     p_title = doc.add_paragraph()
     p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_title.paragraph_format.space_before = Pt(0)
-    p_title.paragraph_format.space_after = Pt(10)
-    r_title = p_title.add_run("VitaNexus-RX: An Evidence-Bounded Clinical Decision Support System for Safety-Aware Same-Indication Alternative Recommendation")
-    r_title.font.name = 'Times New Roman'
-    r_title.font.size = Pt(22)
+    p_title.paragraph_format.space_after = Pt(8)
+    r_title = p_title.add_run(
+        "VitaNexus-RX: An Evidence-Bounded Clinical Decision Support System for Safety-Aware Same-Indication Alternative Recommendation"
+    )
+    r_title.font.name = "Times New Roman"
+    r_title.font.size = Pt(21)
     r_title.font.bold = True
 
-    # 2. Author Block
     p_author = doc.add_paragraph()
     p_author.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_author.paragraph_format.space_before = Pt(0)
-    p_author.paragraph_format.space_after = Pt(14)
-    
-    r_name = p_author.add_run("Ramaraju Naga Eswara Sravan, Rajana Ashok, Yadala Hari Prasad, Salimetti Lokesh\n")
-    r_name.font.name = 'Times New Roman'
+    p_author.paragraph_format.space_after = Pt(10)
+
+    r_name = p_author.add_run(
+        "Ramaraju Naga Eswara Sravan, Rajana Ashok, Yadala Hari Prasad, Salimetti Lokesh\n"
+    )
+    r_name.font.name = "Times New Roman"
     r_name.font.size = Pt(10.5)
     r_name.font.bold = True
-    
-    r_affil = p_author.add_run("Department of Computer Science and Engineering\nVignan's Lara Institute of Technology and Science\nGuntur, India\nsravantatikonda123@gmail.com")
-    r_affil.font.name = 'Times New Roman'
-    r_affil.font.size = Pt(9.5)
-    r_affil.font.italic = False
 
-    # 3. Abstract Paragraph
-    p_abs = doc.add_paragraph()
-    p_abs.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    p_abs.paragraph_format.left_indent = Inches(0.35)
-    p_abs.paragraph_format.right_indent = Inches(0.35)
-    p_abs.paragraph_format.space_before = Pt(4)
-    p_abs.paragraph_format.space_after = Pt(4)
-    p_abs.paragraph_format.line_spacing = 1.08
-
-    r_abs_bold = p_abs.add_run("Abstract—")
-    r_abs_bold.font.name = 'Times New Roman'
-    r_abs_bold.font.size = Pt(9)
-    r_abs_bold.font.bold = True
-
-    r_abs_text = p_abs.add_run(
-        "VitaNexus-RX is an implemented clinical decision support system that combines source-based medication safety "
-        "evidence with learned adverse-risk evidence to support structured clinician review of same-indication candidate "
-        "alternatives. The runtime evaluates candidate drug and active-medication pairs against DDInter, evaluates candidate "
-        "drug and resolvable conditions against DrugCentral, and strictly preserves the semantic distinction between a completed "
-        "lookup with no documented adverse record and an unresolved or failed lookup. To bridge vocabulary gaps across diverse "
-        "curated sources without modifying frozen models, a seven-level clinical terminology bridge resolves salt forms, "
-        "MedDRA word inversions, orthographic spelling variants, and clinical synonyms. Its primary learned component is an "
-        "isotonic-calibrated LightGBM model trained on 4.91 million FDA Adverse Event Reporting System (FAERS) records, "
-        "designed specifically to estimate whether a report in the represented context belongs to a serious-outcome class. "
-        "Case-level bootstrap variation and split conformal classification sets are computed to provide transparent reliability "
-        "diagnostics, while a conservative upper bootstrap bound participates directly in ranking. Candidates with documented "
-        "major drug-drug interactions or high drug-disease restrictions are excluded prior to scoring. Remaining fully evaluated "
-        "candidates are ordered by a deterministic 50/30/20 composite policy integrating adjusted LightGBM risk, DDInter risk, "
-        "and DrugCentral drug-disease risk. A supplementary 100-label heterogeneous graph neural network (HGNN) provides "
-        "granular adverse event-level profiling. On an untouched temporal holdout of 696,604 reports (2026Q1–Q2), the selected "
-        "LightGBM classifier achieved AUROC 0.8177, AUPRC 0.8212, F1 0.7823, sensitivity 90.18%, specificity 54.04%, Brier score "
-        "0.1743, and expected calibration error 0.0358. The manuscript documents the implemented scope, evidence contracts, "
-        "evaluation artifact, and limitations; it does not claim clinical validation, prevention of adverse drug reactions, "
-        "or patient-outcome prediction."
+    r_affil = p_author.add_run(
+        "Department of Computer Science and Engineering\n"
+        "Vignan's Lara Institute of Technology and Science\n"
+        "Guntur, India\n"
+        "sravantatikonda123@gmail.com"
     )
-    r_abs_text.font.name = 'Times New Roman'
-    r_abs_text.font.size = Pt(9)
+    r_affil.font.name = "Times New Roman"
+    r_affil.font.size = Pt(9.5)
 
-    # 4. Index Terms
-    p_terms = doc.add_paragraph()
-    p_terms.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    p_terms.paragraph_format.left_indent = Inches(0.35)
-    p_terms.paragraph_format.right_indent = Inches(0.35)
-    p_terms.paragraph_format.space_before = Pt(2)
-    p_terms.paragraph_format.space_after = Pt(14)
-    p_terms.paragraph_format.line_spacing = 1.08
-
-    r_terms_bold = p_terms.add_run("Index Terms—")
-    r_terms_bold.font.name = 'Times New Roman'
-    r_terms_bold.font.size = Pt(9)
-    r_terms_bold.font.bold = True
-
-    r_terms_text = p_terms.add_run("clinical decision support, drug-drug interaction, drug-disease interaction, LightGBM, conformal prediction, terminology resolution, heterogeneous graph neural network, FAERS, medication recommendation.")
-    r_terms_text.font.name = 'Times New Roman'
-    r_terms_text.font.size = Pt(9)
-    r_terms_text.font.italic = True
-
-    # SECTION 1: Two-Column Body
+    # SECTION 1: Two-Column Body (Abstract + Index Terms at top of left column per IEEE style)
     sec1 = doc.add_section(docx.enum.section.WD_SECTION.CONTINUOUS)
     sec1.page_width = Inches(8.5)
     sec1.page_height = Inches(11.0)
@@ -173,27 +124,79 @@ def build_paper():
     sec1.left_margin = Inches(0.65)
     sec1.right_margin = Inches(0.65)
 
-    # Set 2 columns
     sectPr1 = sec1._sectPr
-    cols = sectPr1.xpath('./w:cols')
+    cols = sectPr1.xpath("./w:cols")
     if cols:
-        cols[0].set(qn('w:num'), '2')
-        cols[0].set(qn('w:space'), '300')
+        cols[0].set(qn("w:num"), "2")
+        cols[0].set(qn("w:space"), "300")
     else:
-        col_elem = OxmlElement('w:cols')
-        col_elem.set(qn('w:num'), '2')
-        col_elem.set(qn('w:space'), '300')
+        col_elem = OxmlElement("w:cols")
+        col_elem.set(qn("w:num"), "2")
+        col_elem.set(qn("w:space"), "300")
         sectPr1.append(col_elem)
 
-    # Helper functions for adding content to the body
+    # Abstract
+    p_abs = doc.add_paragraph()
+    p_abs.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_abs.paragraph_format.space_before = Pt(2)
+    p_abs.paragraph_format.space_after = Pt(4)
+    p_abs.paragraph_format.line_spacing = 1.05
+
+    r_abs_bold = p_abs.add_run("Abstract—")
+    r_abs_bold.font.name = "Times New Roman"
+    r_abs_bold.font.size = Pt(9)
+    r_abs_bold.font.bold = True
+
+    r_abs_text = p_abs.add_run(
+        "VitaNexus-RX is an implemented clinical decision support system that couples curated pharmacological safety registries "
+        "with calibrated machine learning to support structured clinician review of same-indication alternative medications. "
+        "At consultation intake, candidate drugs and active medicines are checked against DDInter 2.0 (130,246 interactions), "
+        "while resolvable comorbidities are evaluated against DrugCentral (27,730 drug-disease and 12,019 indication links after "
+        "correcting upstream struct_id join provenance). The runtime strictly separates a completed negative lookup from an "
+        "unresolved or failed lookup. To reconcile disparate naming schemes across clinical databases, Indian branded "
+        "formularies (7,465 products), and frozen FDA Adverse Event Reporting System (FAERS) vocabularies without retraining, a "
+        "pre-inference seven-level terminology bridge resolves combination products, systemic salts, MedDRA inversions, "
+        "orthographic variants, and unique DrugCentral synonyms, boosting vocabulary recall across DrugCentral indications "
+        "(15.39% to 19.29%) and Indian generic formulations (36.35% to 44.58%, or 46.68% to 55.78% brand-weighted). Its primary "
+        "learned engine is an isotonic-calibrated LightGBM model trained on 4,910,268 FAERS reports (2022Q1–2025Q2) to classify "
+        "report-level serious outcomes, paired with 20 CASEID-bootstrap replicas and split conformal sets. Candidates with major "
+        "interactions or high disease contraindications are excluded prior to ML scoring; eligible alternatives follow a deterministic "
+        "50/30/20 composite risk policy. On an untouched 2026Q1–Q2 holdout of 696,604 reports, LightGBM achieved AUROC 0.8177, "
+        "AUPRC 0.8212, F1 0.7823, sensitivity 90.18%, specificity 54.04%, Brier score 0.1743, and ECE 0.0358, alongside a "
+        "supplementary epoch-20 heterogeneous graph neural network (HGNN) validation micro-AUPRC of 0.1560. This study documents "
+        "system architecture, evidence contracts, and artifact evaluations without claiming clinical efficacy or patient-incidence prediction."
+    )
+    r_abs_text.font.name = "Times New Roman"
+    r_abs_text.font.size = Pt(9)
+
+    # Index Terms
+    p_terms = doc.add_paragraph()
+    p_terms.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_terms.paragraph_format.space_before = Pt(2)
+    p_terms.paragraph_format.space_after = Pt(8)
+    p_terms.paragraph_format.line_spacing = 1.05
+
+    r_terms_bold = p_terms.add_run("Index Terms—")
+    r_terms_bold.font.name = "Times New Roman"
+    r_terms_bold.font.size = Pt(9)
+    r_terms_bold.font.bold = True
+
+    r_terms_text = p_terms.add_run(
+        "clinical decision support, conformal prediction, DDInter, DrugCentral, FAERS, heterogeneous graph neural network, "
+        "LightGBM, medication recommendation, terminology resolution."
+    )
+    r_terms_text.font.name = "Times New Roman"
+    r_terms_text.font.size = Pt(9)
+    r_terms_text.font.italic = True
+
     def add_h1(text):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_before = Pt(11)
+        p.paragraph_format.space_before = Pt(10)
         p.paragraph_format.space_after = Pt(4)
         p.paragraph_format.keep_with_next = True
         run = p.add_run(text)
-        run.font.name = 'Times New Roman'
+        run.font.name = "Times New Roman"
         run.font.size = Pt(10)
         run.font.bold = True
         return p
@@ -201,11 +204,11 @@ def build_paper():
     def add_h2(text):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT
-        p.paragraph_format.space_before = Pt(8)
+        p.paragraph_format.space_before = Pt(7)
         p.paragraph_format.space_after = Pt(2)
         p.paragraph_format.keep_with_next = True
         run = p.add_run(text)
-        run.font.name = 'Times New Roman'
+        run.font.name = "Times New Roman"
         run.font.size = Pt(9.5)
         run.font.italic = True
         run.font.bold = True
@@ -218,53 +221,84 @@ def build_paper():
         p.paragraph_format.space_after = Pt(3.5)
         p.paragraph_format.line_spacing = 1.05
         run = p.add_run(text)
-        run.font.name = 'Times New Roman'
+        run.font.name = "Times New Roman"
         run.font.size = Pt(9.5)
+        return p
+
+    def add_equation(expr_text, eq_num):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p.paragraph_format.space_before = Pt(3)
+        p.paragraph_format.space_after = Pt(4)
+        p.paragraph_format.tab_stops.add_tab_stop(Inches(1.70), WD_TAB_ALIGNMENT.CENTER)
+        p.paragraph_format.tab_stops.add_tab_stop(Inches(3.40), WD_TAB_ALIGNMENT.RIGHT)
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        r1 = p.add_run(f"\t{expr_text}\t({eq_num})")
+        r1.font.name = "Times New Roman"
+        r1.font.size = Pt(9.0)
+        r1.font.italic = False
         return p
 
     def add_figure(img_path, caption_text, width_in=3.45):
         if Path(img_path).exists():
             p_img = doc.add_paragraph()
             p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_img.paragraph_format.space_before = Pt(6)
+            p_img.paragraph_format.space_before = Pt(5)
             p_img.paragraph_format.space_after = Pt(2)
             p_img.paragraph_format.keep_with_next = True
             run_img = p_img.add_run()
             run_img.add_picture(str(img_path), width=Inches(width_in))
-            
+
             p_cap = doc.add_paragraph()
             p_cap.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p_cap.paragraph_format.space_before = Pt(2)
-            p_cap.paragraph_format.space_after = Pt(7)
-            
-            # Formal IEEE bold Fig. X.
+            p_cap.paragraph_format.space_before = Pt(1.5)
+            p_cap.paragraph_format.space_after = Pt(6)
+
             parts = caption_text.split(".", 1)
             r_bold = p_cap.add_run(parts[0] + ".")
-            r_bold.font.name = 'Times New Roman'
+            r_bold.font.name = "Times New Roman"
             r_bold.font.size = Pt(8.5)
             r_bold.font.bold = True
-            
+
             if len(parts) > 1:
                 r_desc = p_cap.add_run(parts[1])
-                r_desc.font.name = 'Times New Roman'
+                r_desc.font.name = "Times New Roman"
                 r_desc.font.size = Pt(8.5)
 
     def add_table_caption(table_num, title_text):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_before = Pt(8)
+        p.paragraph_format.space_before = Pt(7)
         p.paragraph_format.space_after = Pt(3)
         p.paragraph_format.keep_with_next = True
-        
+
         r_num = p.add_run(f"TABLE {table_num}\n")
-        r_num.font.name = 'Times New Roman'
+        r_num.font.name = "Times New Roman"
         r_num.font.size = Pt(8.5)
         r_num.font.bold = True
-        
+
         r_title = p.add_run(title_text.upper())
-        r_title.font.name = 'Times New Roman'
+        r_title.font.name = "Times New Roman"
         r_title.font.size = Pt(8.0)
-        r_title.font.bold = False
+
+    def populate_table(headers, rows_data, center_cols=(1,), highlight_row=None):
+        tbl = doc.add_table(rows=len(rows_data) + 1, cols=len(headers))
+        tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        set_table_borders(tbl)
+        for j, h in enumerate(headers):
+            format_cell(tbl.cell(0, j), h, bold=True, color=(255, 255, 255), align=WD_ALIGN_PARAGRAPH.CENTER)
+            set_cell_shading(tbl.cell(0, j), "17395D")
+            set_cell_margins(tbl.cell(0, j))
+        for r_idx, row in enumerate(rows_data, start=1):
+            is_hi = highlight_row is not None and r_idx == highlight_row
+            bg = "EBF8FF" if is_hi else ("F7FAFC" if r_idx % 2 == 1 else "FFFFFF")
+            for c_idx, val in enumerate(row):
+                cell = tbl.cell(r_idx, c_idx)
+                align = WD_ALIGN_PARAGRAPH.CENTER if c_idx in center_cols else WD_ALIGN_PARAGRAPH.LEFT
+                format_cell(cell, val, bold=is_hi, font_size=7.6, align=align)
+                set_cell_shading(cell, bg)
+                set_cell_margins(cell)
+        return tbl
 
     # -------------------------------------------------------------------------
     # I. INTRODUCTION
@@ -275,38 +309,39 @@ def build_paper():
         "efficacy with multifaceted patient safety constraints. Clinicians frequently evaluate whether an alternative agent "
         "sharing the same therapeutic indication can replace an existing prescription that is poorly tolerated, contraindicated, "
         "or subject to adverse interaction risks. Prior computational studies have advanced this domain through diverse paradigms: "
-        "message propagation architectures with drug-drug interaction (DDI) gating mechanisms [1], molecular graph representations "
-        "with atomic 3D position encodings [2], hierarchical prescription inference from longitudinal visit sequences [3], [7], [8], "
-        "causal formulation of medication selection [9], and foundation models integrating multi-source clinical domain knowledge [10]. "
-        "While these computational frameworks demonstrate promising predictive capabilities, they often obscure the operational boundaries "
-        "and provenance of individual safety signals, presenting composite outputs that clinicians cannot readily audit."
+        "message propagation architectures with drug-drug interaction (DDI) gating [1], molecular graph representations "
+        "with atomic 3D encodings [2], hierarchical prescription inference [3], [7], [8], causal medication selection [9], and "
+        "multi-source clinical foundation models [10]. While these computational frameworks demonstrate strong predictive metrics, "
+        "they frequently obscure the operational boundaries and provenance of individual safety signals, yielding opaque scores "
+        "that clinicians cannot readily audit."
     )
     add_p(
-        "The primary engineering challenge addressed in this work is one of rigorous, provenance-preserving system integration. "
-        "A practical clinician-facing decision support tool must maintain transparent boundaries: it must preserve authoritative "
-        "pharmacological source evidence, prevent unverified or unresolved clinical concepts from being quietly treated as safe, ensure "
-        "that documented high-severity safety contraindications are never overridden by favorable machine-learned risk scores, and "
-        "provide a fully deterministic, auditable rationale for alternative drug rankings. VitaNexus-RX addresses these requirements "
-        "by establishing an evidence-bounded workflow that couples curated knowledge bases with calibrated machine learning and "
-        "heterogeneous graph event profiling."
+        "The primary engineering challenge addressed in this work is rigorous, provenance-preserving system integration. "
+        "A practical clinician-facing decision support tool must maintain explicit boundaries: it must preserve authoritative "
+        "pharmacological evidence from DDInter [14] and DrugCentral [15], prevent unresolved clinical concepts from being quietly "
+        "treated as safe, ensure that documented severe contraindications are never overridden by favorable statistical risk scores, "
+        "and provide a deterministic, auditable rationale for alternative rankings. VitaNexus-RX addresses these requirements by "
+        "coupling curated knowledge tables with gradient-boosted serious-outcome estimation (LightGBM [16]), conformal uncertainty "
+        "quantification, and supplementary heterogeneous graph event profiling."
     )
     add_p(
-        "The system maintains a deliberately bounded interpretation. The LightGBM model estimates the probability that a FAERS "
-        "adverse-event report represented by the runtime inputs belongs to the serious-outcome class. Because FAERS lacks an "
-        "exposed-population denominator in this workflow, this output cannot be interpreted as the probability that a particular "
-        "patient will experience any adverse event, require hospitalization, or benefit from a candidate drug."
+        "The learned component maintains a strictly bounded epidemiological meaning. LightGBM [16] estimates the probability "
+        "that a spontaneous FDA Adverse Event Reporting System (FAERS) report matching the patient's encoded clinical context "
+        "belongs to the serious-outcome class. Because FAERS lacks an exposed-population denominator in this workflow, this score "
+        "cannot be interpreted as prospective patient-level adverse reaction incidence or causal drug toxicity."
     )
     add_p(
         "The contributions of this paper are:\n"
-        "1) A provenance-preserving safety contract that distinguishes documented source evidence, completed negative lookups, "
-        "and unresolved evidence.\n"
-        "2) A vocabulary-aware clinical terminology bridge that resolves cross-source naming discrepancies through salt-form equivalence, "
-        "word-order resolution, orthographic normalization, and curated synonym mapping — without retraining the frozen ML artifact.\n"
-        "3) End-to-end integration of calibrated LightGBM serious-outcome estimation with bootstrap variation and split-conformal "
-        "classification, where learned evidence supplements but never overrides source-based safety gates.\n"
-        "4) A deterministic, reproducible same-indication alternative ranking policy with explicit safety eligibility and "
-        "reliability-aware ordering.\n"
-        "5) A supplementary heterogeneous graph neural network for event-level adverse reaction profiling across a 100-label MedDRA vocabulary."
+        "1) A provenance-preserving tri-state safety contract separating documented evidence, completed negative lookups, and "
+        "unresolved or failed lookups, supported by corrected DrugCentral struct_id join ingestion.\n"
+        "2) A pre-inference seven-level clinical terminology bridge that resolves combination drugs, systemic salt forms, "
+        "MedDRA word inversions, orthographic spelling variants, and unique DrugCentral synonyms onto frozen ML vocabularies "
+        "without model retraining.\n"
+        "3) End-to-end integration of isotonic-calibrated LightGBM [16] risk estimation with 20 CASEID-bootstrap replicas and "
+        "split-conformal classification sets as an advisory layer beneath hard safety gates.\n"
+        "4) A deterministic 50/30/20 same-indication alternative ranking policy with chunked batch ML inference (<=30 requests per call).\n"
+        "5) Honest empirical benchmarking of both LightGBM (2026Q1–Q2 holdout) and the supplementary epoch-20 heterogeneous "
+        "graph neural network (HGNN) baseline across 100 MedDRA event categories (2025Q1–Q2 validation)."
     )
 
     # -------------------------------------------------------------------------
@@ -314,495 +349,335 @@ def build_paper():
     # -------------------------------------------------------------------------
     add_h1("II. RELATED WORK AND DESIGN MOTIVATION")
     add_p(
-        "The interpretation boundaries stated in Section I apply throughout; they are not restated in individual sections. "
-        "Clinical medication selection involves several orthogonal dimensions of medical evidence: therapeutic indication alignment, "
-        "pairwise drug-drug interactions, drug-disease contraindications, pharmacovigilance adverse reaction patterns, and uncertainty "
-        "quantification. In modern hospital information systems, failure to separate these concerns leads to alert fatigue and compromised "
-        "clinical trust [26], [31]."
+        "The interpretation boundaries stated in Section I govern all downstream components. Prescribing safety spans orthogonal "
+        "evidence layers: indication appropriateness, pairwise DDIs, disease contraindications, pharmacovigilance patterns, and "
+        "predictive uncertainty. In hospital CDSS deployments, conflating missing database coverage with negative safety evidence "
+        "creates silent blind spots, whereas uncalibrated alerts drive clinician alert fatigue [26], [31]."
     )
     add_p(
-        "A. Interaction Modeling and Drug Recommendation Architectures: Recent artificial intelligence models for medication "
-        "recommendation have placed significant emphasis on graph representations. Ren et al. [1] introduced DDI gating to penalize "
-        "interacting drug pairs during recommendation. Molecular graph neural networks have been developed to predict biophysical drug "
-        "interactions directly from chemical structures [2], [5], [11], while knowledge graphs capture relational semantics across "
-        "biomedical entities [5], [24], [25]. Deep generative and memory architectures, including GAMENet [22], SafeDrug [21], and "
-        "MICRON [23], incorporate multi-level patient visit history and causal drug-interaction penalties. In parallel, visit-similarity "
-        "networks [8], hierarchical prescription models [3], and multi-view self-attention mechanisms [7] improve multi-drug combination "
-        "inference. Rather than replacing curated pharmacology databases with neural link predictions in safety-critical gates, "
-        "VitaNexus-RX adopts an evidence-first posture: authoritative curated registries remain primary safety authorities, while neural "
-        "graph models operate as supplementary diagnostic profilers."
+        "A. Interaction Modeling and Medication Recommendation: Recent AI medication recommenders rely heavily on graph neural "
+        "architectures. Ren et al. [1] introduced DDI gating within message propagation; molecular graph models infer chemical "
+        "interactions from structural graphs [2], [5], [11]; and inductive neighborhood aggregators such as GraphSAGE [24] and "
+        "GCNs [25] embed multi-relational biomedical networks. Longitudinal EHR recommenders including GAMENet [22], SafeDrug [21], "
+        "MICRON [23], visit-similarity networks [8], hierarchical models [3], and multi-view self-attention [7] model polypharmacy "
+        "histories. Rather than delegating life-safety exclusions to learned link predictors, VitaNexus-RX enforces curated DDInter [14] "
+        "and DrugCentral [15] gates ahead of neural models."
     )
     add_p(
-        "B. Pharmacovigilance, Calibration, and Conformal Uncertainty: Spontaneous reporting systems, most notably the FDA Adverse Event "
-        "Reporting System (FAERS), provide vast post-marketing observational data encompassing millions of clinical reports [12], [13], [30]. "
-        "However, mining FAERS requires rigorous handling of reporting biases, duplicates, and missing denominators. Machine learning models "
-        "trained on spontaneous reports risk overconfidence if uncalibrated. Traditional calibration techniques, including isotonic "
-        "regression and Platt scaling [20], [29], [32], align predicted scores with empirical report-target frequencies. To quantify "
-        "epistemic and aleatoric uncertainty, non-parametric bootstrap resampling [27] provides model variability intervals. "
-        "Furthermore, split conformal prediction [17], [18], [19] produces distribution-free prediction sets with guaranteed finite-sample "
-        "marginal coverage. Conformal prediction has been applied in medical imaging [4] and clinical dosing [6]; in VitaNexus-RX, conformal "
-        "classification is deployed to inform clinicians whether an adverse-outcome classification is definitive or ambiguous."
+        "B. Pharmacovigilance, Calibration, and Conformal Uncertainty: FAERS aggregates millions of post-marketing reports [12], "
+        "[13], [30] affected by duplicate case versions and reporting biases. To prevent uncalibrated overconfidence, isotonic "
+        "regression and Platt scaling [20], [29], [32] align scores to empirical frequencies, non-parametric CASEID bootstrapping [27] "
+        "captures model parameter variance, and split conformal prediction [17], [18], [19] constructs distribution-free label sets "
+        "(used previously in clinical imaging [4] and dosing [6])."
     )
     add_p(
-        "C. Synthesis and Design Motivation: Existing CDSS architectures frequently suffer from terminology mismatches across disparate "
-        "ontologies such as MedDRA [28], RxNorm, and DrugCentral [15], often failing closed or producing silent omissions. Table I positions "
-        "the supplied literature across these dimensions and highlights the distinct integration approach implemented in VitaNexus-RX."
+        "C. Cross-Source Terminology Discordance: Real-world formularies mix MedDRA [28] Preferred Terms, BAN/rINN vs. USAN spellings "
+        "(e.g., Indian Medicine Dataset vs. U.S. FAERS), and DrugCentral identifiers [15]. Table I positions prior literature relative "
+        "to VitaNexus-RX."
     )
 
-    # TABLE I: Literature context (renumbered sequentially from Table II)
     add_table_caption("I", "Prior Literature and Design Context Positioning")
-    t1 = doc.add_table(rows=6, cols=3)
-    t1.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(t1)
-    
-    headers_t1 = ["Research Context", "Key References", "Role in VitaNexus-RX Design"]
-    for j, h in enumerate(headers_t1):
-        format_cell(t1.cell(0, j), h, bold=True, color=(255,255,255), align=WD_ALIGN_PARAGRAPH.CENTER)
-        set_cell_shading(t1.cell(0, j), "17395D")
-        set_cell_margins(t1.cell(0, j))
-
-    data_t1 = [
-        ("DDI-Gated Recommendation", "[1], [21], [22], [23]", "Motivates explicit, transparent interaction gating prior to scoring."),
-        ("Graph-Based Interaction Reasoning", "[2], [5], [11], [24], [25]", "Informs computational DDI representations; not used to bypass curated safety."),
-        ("Prescription Inference & EHR Modeling", "[3], [7], [8], [9], [10]", "Provides context for therapeutic indication matching and patient visit structure."),
-        ("Uncertainty & Conformal Calibration", "[4], [6], [17], [18], [19], [20]", "Guides isotonic calibration, bootstrap variance, and split-conformal prediction sets."),
-        ("VitaNexus-RX (Proposed System)", "Implemented Artifact", "Unifies source safety gates, terminology bridge, calibrated ML, and deterministic ranking.")
-    ]
-    for row_idx, data in enumerate(data_t1, start=1):
-        bg = "F7FAFC" if row_idx % 2 == 1 else "FFFFFF"
-        for col_idx, text in enumerate(data):
-            c = t1.cell(row_idx, col_idx)
-            format_cell(c, text, font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT if col_idx != 1 else WD_ALIGN_PARAGRAPH.CENTER)
-            set_cell_shading(c, bg)
-            set_cell_margins(c)
+    populate_table(
+        ["Research Context", "Key References", "Role in VitaNexus-RX Design"],
+        [
+            ("DDI-Gated Recommendation", "[1], [21], [22], [23]", "Motivates explicit pre-scoring interaction gating."),
+            ("Graph Interaction Reasoning", "[2], [5], [11], [24], [25]", "Informs GraphSAGE [24] HGNN event profiler; never bypasses gates."),
+            ("EHR Prescription Modeling", "[3], [7], [8], [9], [10]", "Guides indication provenance and longitudinal consultation model."),
+            ("Calibration & Conformal Sets", "[4], [6], [17]–[20], [27], [32]", "Establishes isotonic calibration, bootstrap upper bound, conformal sets."),
+            ("VitaNexus-RX (This Work)", "Implemented Artifact", "Integrates tri-state gates, 7-tier bridge, LightGBM, and HGNN cleanly."),
+        ],
+        center_cols=(1,),
+        highlight_row=5,
+    )
 
     # -------------------------------------------------------------------------
     # III. SYSTEM SCOPE AND PROBLEM FORMULATION
     # -------------------------------------------------------------------------
     add_h1("III. SYSTEM SCOPE AND PROBLEM FORMULATION")
     add_p(
-        "A clinical consultation in VitaNexus-RX requires verified input parameters: patient age, biological sex, current active "
-        "medications, diagnosed medical conditions, and a mandatory therapeutic indication selected from DrugCentral. The indication "
-        "record carries an immutable identifier, concept source, dataset version, and normalized clinical text. Free-text indication "
-        "entry is prohibited at the API boundary, guaranteeing that alternative candidate retrieval is strictly grounded in curated "
-        "pharmacological indications rather than ad-hoc search phrases."
+        "Consultations require structured clinical intake: patient age, sex, active medications, recorded comorbidities (with "
+        "common checkboxes mapped to UMLS CUI identifiers), and a mandatory therapeutic indication grounded in DrugCentral [15] "
+        "by immutable record identifier and normalized concept text. Free-text indications are rejected at the API boundary so "
+        "same-indication candidate retrieval remains pharmacologically verifiable."
     )
     add_p(
-        "The system maintains strict boundaries between automated decision inputs and clinician reference data. Documented patient "
-        "allergies and disease duration are preserved for visual inspection in the user interface, but they are excluded from the LightGBM "
-        "feature space and ranking calculations. Because automated drug-allergy cross-reactivity checking is not supported by the current "
-        "knowledge engines, displaying allergy warnings without verified computational coverage would present a dangerous illusion of safety. "
-        "Table II summarizes the operational roles of all system components."
+        "Allergy entries and disease duration fields remain clinician reference signals visible in the interface and persisted in "
+        "PostgreSQL, but are excluded from automated LightGBM features and composite ranking because automated chemical cross-reactivity "
+        "mapping is outside the verified dataset scope. Table II summarizes component roles."
     )
 
-    # TABLE II: Runtime Components (renumbered sequentially from Table I)
     add_table_caption("II", "Runtime System Components and Operational Roles")
-    t2 = doc.add_table(rows=7, cols=3)
-    t2.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(t2)
-    
-    headers_t2 = ["Component", "Operational Role", "Implementation Status"]
-    for j, h in enumerate(headers_t2):
-        format_cell(t2.cell(0, j), h, bold=True, color=(255,255,255), align=WD_ALIGN_PARAGRAPH.CENTER)
-        set_cell_shading(t2.cell(0, j), "17395D")
-        set_cell_margins(t2.cell(0, j))
-
-    data_t2 = [
-        ("Indication Provenance", "Validates indication against DrugCentral 2021 before consultation submission.", "Implemented & Enforced"),
-        ("DDI Evidence Gate", "Evaluates candidate × active medicines against DDInter; retains worst tier.", "Implemented & Enforced"),
-        ("Drug-Disease Gate", "Evaluates candidate × conditions against DrugCentral; retains worst restriction.", "Implemented & Enforced"),
-        ("Terminology Bridge", "7-level hierarchy resolving salt, word-order, orthographic, and synonym gaps.", "Implemented & Active"),
-        ("Learned Risk Engine", "Calibrated LightGBM estimating FAERS serious-outcome report probability.", "Frozen & Verified"),
-        ("Alternative Ranking", "Deterministic 50/30/20 formula ordering safety-eligible candidates.", "Implemented & Deterministic")
-    ]
-    for row_idx, data in enumerate(data_t2, start=1):
-        bg = "F7FAFC" if row_idx % 2 == 1 else "FFFFFF"
-        for col_idx, text in enumerate(data):
-            c = t2.cell(row_idx, col_idx)
-            format_cell(c, text, font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT if col_idx != 2 else WD_ALIGN_PARAGRAPH.CENTER)
-            set_cell_shading(c, bg)
-            set_cell_margins(c)
-
-    add_p(
-        "For any candidate alternative, the runtime addresses three sequential clinical questions: First, do authoritative registries "
-        "document contraindications against the patient's existing regimen? Second, what is the learned reporting-task outcome profile "
-        "for this clinical feature vector? Third, how should eligible alternatives be ordered under an inspectable engineering policy? "
-        "A favorable machine-learning score is never permitted to override an unresolved or adverse source check."
+    populate_table(
+        ["Component", "Operational Role", "Verification Status"],
+        [
+            ("DrugCentral Provenance [15]", "Enforces verified indication & UMLS CUI disease matching (11012023).", "Implemented & Enforced"),
+            ("DDInter 2.0 DDI Gate [14]", "Evaluates candidate x active drugs across 130,246 DDI pairs.", "Implemented & Enforced"),
+            ("Drug-Disease Gate", "Evaluates candidate x comorbidities across 27,730 DrugCentral pairs.", "Implemented & Enforced"),
+            ("7-Level Terminology Bridge", "Resolves BAN/USAN, combos, salts, and MedDRA inversions pre-ML.", "Implemented & Active"),
+            ("LightGBM Risk Engine [16]", "Calibrated serious-outcome probability + 20 bootstrap + conformal.", "Frozen Full Bundle"),
+            ("Same-Indication Ranker", "Deterministic 50/30/20 policy over safety-eligible candidates.", "Implemented & Deterministic"),
+            ("Supplementary HGNN", "Epoch-20 SAGEConv [24] profiler over 100 MedDRA event categories.", "Baseline / AUDIT_PENDING"),
+        ],
+        center_cols=(2,),
     )
 
     # -------------------------------------------------------------------------
-    # IV. SYSTEM ARCHITECTURE AND EXECUTION FLOW
+    # IV. SYSTEM ARCHITECTURE AND UPSTREAM ETL INTEGRITY
     # -------------------------------------------------------------------------
-    add_h1("IV. SYSTEM ARCHITECTURE AND EXECUTION FLOW")
+    add_h1("IV. SYSTEM ARCHITECTURE AND ETL INTEGRITY")
     add_p(
-        "VitaNexus-RX is implemented as a multi-tier service architecture comprising a React 18 / Vite single-page application, "
-        "an Express 5 REST API gateway, PostgreSQL persistence through Prisma ORM (adapter-pg), local SQLite knowledge repositories "
-        "(DDInter 2.0 and DrugCentral 2021), and an internal Python FastAPI microservice hosting the machine learning runtimes. "
-        "Fig. 1 illustrates the evidence and recommendation execution workflow, while Fig. 2 details the runtime system topology."
+        "VitaNexus-RX follows a decoupled service topology: a React 19 / Vite single-page client communicates over REST with an "
+        "Express 5 / Node.js API gateway backed by PostgreSQL via Prisma ORM (adapter-pg). The gateway persists both patient/audit "
+        "records and ingested reference tables—7,465 Indian Medicine brand-to-generic mappings, 130,246 DDInter 2.0 interaction rows, "
+        "12,019 DrugCentral indication links, and 27,730 DrugCentral drug-disease links—while delegating inference to an internal "
+        "Python FastAPI service. Fig. 1 and Fig. 2 illustrate the end-to-end clinical workflow and component topology."
     )
 
-    add_figure(DOCS_DIR / "fig1_workflow.png", "Fig. 1. Implemented VitaNexus-RX evidence and recommendation workflow across clinical consultation stages.")
-    add_figure(DOCS_DIR / "fig2_architecture.png", "Fig. 2. System architecture and runtime topology connecting client UI, Express API, knowledge bases, and FastAPI ML microservice.")
+    add_figure(DOCS_DIR / "fig1_workflow.png", "Fig. 1. Implemented VitaNexus-RX evidence and recommendation workflow across five consultation stages.")
+    add_figure(DOCS_DIR / "fig2_architecture.png", "Fig. 2. Service topology connecting the React 19 client, Express 5 gateway, PostgreSQL knowledge tables, and FastAPI ML microservice.")
 
     add_p(
-        "The Express API gateway enforces strict validation using Zod schemas, propagates unique request tracking identifiers, "
-        "and isolates external knowledge queries. At consultation intake, the API normalizes submitted terms, executes parallel DDInter "
-        "and DrugCentral evaluations, and persists an immutable clinical safety snapshot. The machine learning service loads serialized "
-        "artifacts once at container startup. All model predictions are validated for finiteness and range before persistence. If the ML "
-        "service encounters out-of-vocabulary inputs or service timeouts, the gateway records explicit degraded or unavailable states "
-        "rather than falling back to zero or low-risk defaults."
+        "During empirical dataset verification, an upstream ETL defect was identified in DrugCentral ingestion: joining OMOP "
+        "indication/disease records by table surrogate cd_id instead of chemical structures.id (struct_id) mislinked drugs to "
+        "arbitrary conditions and dropped valid associations. Correcting the join key to struct_id during deterministic reprocessing "
+        "and transactionally remapping persisted consultation references recovered 12,019 indication records (2,566 distinct "
+        "normalized positive indications) and 27,730 drug-disease contraindications with zero orphaned consultations (restoring "
+        "clinical pairs such as B. Fragilis Infections -> metronidazole and Pain analgesics). At the API layer, prefix-weighted "
+        "terminology indexing prevents substring brand matches from crowding out generic prefixes, and /api/v1/patients?include=full "
+        "eliminates N+1 client loading."
     )
 
     # -------------------------------------------------------------------------
     # V. CROSS-SOURCE TERMINOLOGY RESOLUTION
     # -------------------------------------------------------------------------
     add_h1("V. CROSS-SOURCE TERMINOLOGY RESOLUTION")
-    add_h2("A. Problem Statement and Architectural Context")
+    add_h2("A. Vocabulary Mismatch Bottleneck")
     add_p(
-        "A fundamental impediment to multi-source CDSS integration is clinical concept naming discordance. VitaNexus-RX unifies DDInter, "
-        "DrugCentral, and the Indian Medicine Dataset with a frozen LightGBM model trained on FDA FAERS data. Each source was curated "
-        "under disparate naming conventions. Because the LightGBM model's sparse feature space is permanently frozen at 15,369 features "
-        "to ensure audit stability and regulatory reproducibility, the model artifact cannot be retrained to accommodate novel textual variants. "
-        "A pre-inference Vocabulary-Aware Clinical Terminology Bridge was therefore implemented in the ML pipeline to resolve naming "
-        "discrepancies prior to vocabulary evaluation."
+        "Because the deployed LightGBM bundle uses a permanently frozen 15,369-feature sparse matrix (4,358 candidate tokens, "
+        "4,999 indication tokens, 1,000 concomitant drug tokens, and 5,001 interaction tokens, plus category UNKNOWN entries), "
+        "vocabulary gaps cannot be solved by silent ad-hoc retraining without invalidating temporal calibration and audit hashes. "
+        "Inspection revealed four systematic causes of mismatch: (1) multi-ingredient Indian brands formatted with mixed "
+        "synonyms (e.g., 'Paracetamol/Acetaminophen + Tramadol' vs. FAERS 'ACETAMINOPHEN TRAMADOL'); (2) regional British/US "
+        "or BAN/USAN conventions (Salbutamol vs. Albuterol, Diarrhoea vs. Diarrhea, Sulphamethoxazole vs. Sulfamethoxazole); "
+        "(3) systemic salt differences (Metformin vs. Metformin Hydrochloride); and (4) MedDRA [28] inverted Preferred Terms "
+        "('Abscess of liver' vs. 'LIVER ABSCESS', 'Type 2 diabetes mellitus' vs. 'DIABETES MELLITUS TYPE 2')."
     )
-    add_h2("B. Root Cause Taxonomy")
+    add_h2("B. Seven-Level Resolution Hierarchy & Safety Contract")
     add_p(
-        "Cross-source concept mismatches stem from four distinct linguistic and pharmacological root causes:\n"
-        "• Pharmaceutical Salt/Form Mismatch: Clinical repositories frequently record pure parent molecules (e.g., Metformin), whereas "
-        "FAERS reporting forms capture specific manufacturer salt formulations entered by reporting clinicians (e.g., Metformin Hydrochloride).\n"
-        "• MedDRA Word-Order Inversion: Clinicians and knowledge bases express disease concepts in natural-language syntax (e.g., Atopic dermatitis), "
-        "whereas regulatory pharmacovigilance dictionaries store formal inverted MedDRA Preferred Terms (e.g., Dermatitis atopic).\n"
-        "• Clinical and Chemical Synonyms: Distinct accepted names represent identical pharmacological agents across international compendia "
-        "(e.g., Acetylsalicylic acid versus Aspirin, or Paracetamol versus Acetaminophen).\n"
-        "• Orthographic and Regional Spelling Variants: Transatlantic spelling discrepancies occur across British and American regulatory "
-        "bodies and dictionaries (e.g., Gastroesophageal versus Gastrooesophageal, or Edema versus Oedema)."
-    )
-    add_h2("C. Resolution Hierarchy")
-    add_p(
-        "To resolve these discrepancies deterministically without inflating the feature space, the terminology bridge executes a top-down, "
-        "seven-level resolution hierarchy that terminates at the first unique verified match:\n"
-        "1) Exact Match: Direct evaluation against the target vocabulary following Unicode NFKC normalization, capitalization, and punctuation stripping.\n"
-        "2) Project-Defined Aliases: Deterministic crosswalk of established core pharmacological aliases (e.g., Paracetamol to Acetaminophen).\n"
-        "3) Orthographic Variant Generation: Bidirectional transformation applying rule-based phonetic and regional orthographic patterns "
-        "(e.g., 'oe'/'ae' digraph substitutions) with immediate vocabulary membership validation.\n"
-        "4) Token-Set Reordering: Generation of sorted token-set signatures to identify permutations of identical word sets regardless of "
-        "syntactic inversion (e.g., matching 'Dermatitis atopic' from 'Atopic dermatitis').\n"
-        "5) Pharmaceutical Salt/Form Equivalence: Systematic stripping and appending of recognized pharmaceutical salt suffixes "
-        "(e.g., Hydrochloride, Sodium, Tartrate, Maleate) against vocabulary entries.\n"
-        "6) Curated Clinical Synonym Crosswalk: Secondary lookup across curated multi-source synonym mappings.\n"
-        "7) Terminal Safety Fallback: If no candidate in the vocabulary matches, the concept remains UNRESOLVED. If multiple ambiguous "
-        "candidates match, it is flagged as AMBIGUOUS."
-    )
-    add_h2("D. Safety Contract Preservation")
-    add_p(
-        "The bridge strictly preserves the system's safety contract. It never forces an ambiguous mapping, never invents non-existent "
-        "vocabulary tokens, and leaves the 15,369-feature model geometry completely untouched. If a submitted clinical entity cannot be "
-        "unambiguously resolved, the pipeline preserves conservative fail-closed behavior, returning OUT_OF_VOCABULARY or DEGRADED_COVERAGE "
-        "and withholding automated risk estimation. Fig. 3 diagrams the bridge architecture."
+        "To preserve exact train-serving parity in FeatureBuilder, the ClinicalTerminologyBridge runs strictly at pre-inference "
+        "runtime in FastAPI (and parallel BAN/USAN + systemic-salt adapters govern DDInter/DrugCentral queries in Node.js). As "
+        "diagrammed in Fig. 3, terms cascade through ordered tiers: L1 Exact match; L2 Curated lexical aliases; L3 Orthographic "
+        "substitutions (ph/f, sulph/sulf, ae/e, oe/e, metason/methason); L4 Combination ingredient canonicalization and sorted "
+        "MedDRA token-set reordering; L5 Systemic salt-suffix stripping (blocked whenever topical, ophthalmic, nasal, or inhaled route "
+        "qualifiers appear) and preposition stopword reordering; L6 Unambiguous DrugCentral struct_id synonym crosswalk (excluding "
+        "synonyms shared by multiple chemical structures); and L7 Fail-closed terminal states returning UNRESOLVED or AMBIGUOUS "
+        "(when multiple salt variants exist without a parent token, e.g., Metformin in HGNN where both hydrochloride and pamoate "
+        "exist). Unsupported entities trigger OUT_OF_VOCABULARY or DEGRADED_COVERAGE rather than fabricated safe scores."
     )
 
-    add_figure(DOCS_DIR / "fig3_bridge.png", "Fig. 3. Vocabulary-aware clinical terminology bridge pipeline showing seven-level resolution hierarchy and frozen vocabulary validation.")
+    add_figure(DOCS_DIR / "fig3_bridge.png", "Fig. 3. Pre-inference seven-level terminology bridge resolving inputs onto frozen FAERS vocabularies with fail-closed L7 gates.")
 
     # -------------------------------------------------------------------------
     # VI. SOURCE-BASED CLINICAL SAFETY ANALYSIS
     # -------------------------------------------------------------------------
     add_h1("VI. SOURCE-BASED CLINICAL SAFETY ANALYSIS")
-    add_h2("A. Drug-Drug Interaction Analysis")
     add_p(
-        "Pairwise drug-drug interactions are evaluated against DDInter 2.0 using tri-state logic. When both substances resolve unambiguously "
-        "and a documented interaction exists, the system records the source severity: MAJOR, MODERATE, or MINOR. When both substances resolve "
-        "and the lookup completes with no interaction recorded, the outcome is NO DOCUMENTED INTERACTION. This is a valid, completed source "
-        "finding representing absence of documented risk, not a lookup failure. Conversely, if an entered drug cannot be resolved, an identifier "
-        "is ambiguous, or the database is unreachable, the system assigns REQUIRES CLINICAL REVIEW."
-    )
-    add_p(
-        "This distinction prevents critical clinical errors: treating an empty DDInter result as a failure would block valid therapies, "
-        "whereas treating an unresolvable lookup as an empty result would mask unknown risks. For example, co-administering Warfarin and "
-        "Aspirin yields a documented MAJOR interaction, correctly triggering immediate exclusion. Co-administering Metformin and Paracetamol "
-        "completes successfully with NO DOCUMENTED INTERACTION, allowing the pair to remain eligible. If an entered medication cannot be resolved, "
-        "the pair is flagged REQUIRES CLINICAL REVIEW."
-    )
-    add_h2("B. Drug-Disease Interaction Analysis")
-    add_p(
-        "Drug-disease relationships are evaluated against DrugCentral 2021. Resolvable patient conditions are checked against candidate "
-        "contraindications, returning HIGH, MODERATE, LOW, or NO DOCUMENTED RELATIONSHIP. If a condition term cannot be mapped to a DrugCentral "
-        "concept, the assessment is marked REQUIRES CLINICAL REVIEW. Table III delineates the source evidence states and their eligibility impacts. "
-        "Fig. 4 illustrates the safety gating and ranking decision flowchart."
+        "Before statistical risk is consulted, candidates traverse two sequential source gates (Fig. 4). First, DDInter 2.0 [14] "
+        "evaluates the candidate drug (split ingredient-by-ingredient for combinations) against every active patient medication: "
+        "MAJOR triggers irreversible NOT_RECOMMENDED exclusion; MODERATE or MINOR remain ELIGIBLE with assigned penalties (0.50 / 0.10); "
+        "completed negative resolution returns NO_DOCUMENTED_INTERACTION (0.30 baseline penalty so unknown absence is never treated "
+        "as zero risk); and unresolved or failed lookups enforce REQUIRES_CLINICAL_REVIEW. Second, DrugCentral [15] evaluates "
+        "resolved patient conditions (via canonical disease name, concept/SNOMED alias, or UMLS CUI): HIGH triggers exclusion prior "
+        "to ML, MODERATE/LOW/empty proceed analogously, and unresolved conditions block scoring (Table III)."
     )
 
-    # TABLE III: Source Evidence States
-    add_table_caption("III", "Source Evidence States and Safety Gate Eligibility Outcomes")
-    t3 = doc.add_table(rows=6, cols=3)
-    t3.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(t3)
-    
-    headers_t3 = ["Source Evidence Result", "Operational Semantics", "Eligibility & Ranking Impact"]
-    for j, h in enumerate(headers_t3):
-        format_cell(t3.cell(0, j), h, bold=True, color=(255,255,255), align=WD_ALIGN_PARAGRAPH.CENTER)
-        set_cell_shading(t3.cell(0, j), "17395D")
-        set_cell_margins(t3.cell(0, j))
+    add_table_caption("III", "Tri-State Source Evidence States and Gate Outcomes")
+    populate_table(
+        ["Source Evidence Tier", "Operational Semantics", "Eligibility & Penalty"],
+        [
+            ("MAJOR DDI / HIGH Disease", "Documented severe interaction or contraindication.", "NOT_RECOMMENDED (excluded pre-ML)."),
+            ("MODERATE DDI / Disease", "Documented moderate clinical caution.", "ELIGIBLE; normalized penalty = 0.50."),
+            ("MINOR DDI / LOW Disease", "Documented minor pharmacological interaction.", "ELIGIBLE; normalized penalty = 0.10."),
+            ("NO DOCUMENTED RECORD", "Completed lookup confirms absence of record.", "ELIGIBLE; baseline penalty = 0.30."),
+            ("UNRESOLVED / FAILED", "Missing identifier, ambiguity, or query error.", "REQUIRES_REVIEW (scoring blocked)."),
+        ],
+        center_cols=(2,),
+    )
 
-    data_t3 = [
-        ("MAJOR / HIGH", "Documented severe interaction or contraindication.", "NOT RECOMMENDED; excluded before ML scoring."),
-        ("MODERATE", "Documented moderate interaction or disease caution.", "ELIGIBLE; assigned 0.50 normalized source risk."),
-        ("MINOR / LOW", "Documented minor interaction or mild caution.", "ELIGIBLE; assigned 0.10 normalized source risk."),
-        ("NO DOCUMENTED INTERACTION", "Completed lookup confirms no recorded relationship.", "ELIGIBLE; assigned 0.30 baseline source risk."),
-        ("REQUIRES CLINICAL REVIEW", "Lookup failed, term unresolved, or ambiguous identifier.", "BLOCKED from scoring; review required.")
-    ]
-    for row_idx, data in enumerate(data_t3, start=1):
-        bg = "F7FAFC" if row_idx % 2 == 1 else "FFFFFF"
-        for col_idx, text in enumerate(data):
-            c = t3.cell(row_idx, col_idx)
-            format_cell(c, text, font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT if col_idx != 2 else WD_ALIGN_PARAGRAPH.CENTER)
-            set_cell_shading(c, bg)
-            set_cell_margins(c)
-
-    add_figure(DOCS_DIR / "fig4_safety_gate.png", "Fig. 4. Safety gate decision flowchart showing two-stage pre-filtering, LightGBM risk scoring, and composite alternative ranking.")
+    add_figure(DOCS_DIR / "fig4_safety_gate.png", "Fig. 4. Non-crossing two-stage safety gate pipeline preceding LightGBM scoring and deterministic composite ranking.")
 
     # -------------------------------------------------------------------------
-    # VII. ADVERSE RISK PREDICTION AND RELIABILITY ANALYSIS
+    # VII. ADVERSE RISK PREDICTION AND CONFORMAL UNCERTAINTY
     # -------------------------------------------------------------------------
-    add_h1("VII. ADVERSE RISK PREDICTION AND RELIABILITY ANALYSIS")
+    add_h1("VII. ADVERSE RISK PREDICTION AND RELIABILITY")
     add_p(
-        "The primary learned risk component is a LightGBM gradient boosted decision tree classifier trained on 18 quarterly FAERS releases "
-        "(2022Q1 to 2026Q2). The raw FAERS corpus underwent rigorous case-level deduplication, resolving case versions by primary suspect drug "
-        "to retain 6,309,764 unique patient report rows. The binary target classifies serious adverse outcomes (death, life-threatening events, "
-        "hospitalization, disability, or congenital anomaly). Fig. 5 illustrates the chronological data partitioning timeline."
+        "The FAERS pipeline ingests 18 chronological quarters (2022Q1–2026Q2), applying global CASEID/CASEVERSION deduplication "
+        "by primary suspect drug to isolate 6,309,764 unique report cases. Strict chronological boundaries isolate every phase (Fig. 5): "
+        "4,910,268 cases (2022Q1–2025Q2) train the final LightGBM model [16] and 20 CASEID-level bootstrap replicas; 375,893 cases "
+        "(2025Q3) fit post-hoc isotonic probability calibration [20], reducing 2025Q3 Brier score from 0.1560 to 0.1515 and ECE "
+        "from 0.0534 to ~0; 326,999 cases (2025Q4) divide cleanly by CASEID into conformal calibration (163,500) and operating "
+        "threshold tuning (163,499) halves; and 696,604 cases (2026Q1–Q2) remain an untouched future holdout."
     )
 
-    add_figure(DOCS_DIR / "fig5_timeline.png", "Fig. 5. Chronological FAERS data partitioning timeline showing training, calibration, and temporal evaluation cohorts.")
+    add_figure(DOCS_DIR / "fig5_timeline.png", "Fig. 5. Chronological 18-quarter FAERS partitioning distinguishing the deployed LightGBM bundle from the epoch-20 baseline HGNN.")
 
     add_p(
-        "Strict temporal partitioning isolates all experimental phases: 4,910,268 reports (2022Q1–2025Q2) constitute the model training set; "
-        "375,893 reports (2025Q3) serve as an independent isotonic calibration cohort; 326,999 reports (2025Q4) provide split conformal calibration; "
-        "and 696,604 reports (2026Q1–Q2) remain as an untouched temporal holdout. The sparse feature encoder generates 15,369 binary and scaled "
-        "numerical features spanning patient demographics, polypharmacy counts, candidate drugs (4,359), indications (5,000), concomitant "
-        "medicines (1,001), and candidate-by-indication interactions (5,001)."
+        "To quantify reliability at inference time, 20 bootstrap replicas provide a conservative 90th-percentile upper risk bound "
+        "Risk_LGBM, while split conformal classification [18], [19] forms prediction sets C(x) at target coverage 1 - alpha = 0.90 "
+        "using threshold qHat = 0.7083 calibrated on 2025Q4:"
     )
+    add_equation("C(x) = { y in {0, 1} : s(x, y) = 1 - p_cal(y | x) <= qHat }", "1")
+
+    # -------------------------------------------------------------------------
+    # VIII. DETERMINISTIC COMPOSITE RANKING POLICY
+    # -------------------------------------------------------------------------
+    add_h1("VIII. SAME-INDICATION COMPOSITE RANKING POLICY")
     add_p(
-        "To quantify model parameter variability, 20 CASEID-level bootstrap model replicas are trained. The upper 90th percentile bound "
-        "of the bootstrap probability distribution is extracted as the conservative adjusted risk estimate used in downstream ranking. "
-        "In addition, split conformal classification sets are generated at nominal 90% confidence, categorizing predictions as focused "
-        "serious-outcome, focused non-serious, or ambiguous when both classes remain plausible."
+        "For up to 60 DrugCentral same-indication candidates per query, safety-eligible alternatives are scored by FastAPI /v1/predict-batch "
+        "(automatically chunked into requests of <=30 candidates to respect API bounds) and ordered deterministically by:"
+    )
+    add_equation("FinalRisk = 0.50 * Risk_LGBM + 0.30 * Risk_DDI + 0.20 * Risk_Disease", "2")
+    add_p(
+        "When concomitant active medications fall outside LightGBM's 1,000-term medication vocabulary (DEGRADED_COVERAGE), the policy "
+        "reduces learned weight and applies a maximal 25% coverage penalty so missing data never lowers composite risk:"
+    )
+    add_equation("FinalRisk_deg = 0.25 * Risk_LGBM + 0.30 * Risk_DDI + 0.20 * Risk_Disease + 0.25 * 1.0", "3")
+    add_p(
+        "Deterministic tie-breaking (FinalRisk, Risk_LGBM, Risk_DDI, Risk_Disease, alphabetical generic name) guarantees bit-exact "
+        "reproducibility. Conformal prediction sets inform clinicians without independently re-weighting ranks."
     )
 
     # -------------------------------------------------------------------------
-    # VIII. SAFETY-AWARE SAME-INDICATION ALTERNATIVE RECOMMENDATION
-    # -------------------------------------------------------------------------
-    add_h1("VIII. SAFETY-AWARE SAME-INDICATION ALTERNATIVE RECOMMENDATION")
-    add_p(
-        "When an existing medication requires substitution, VitaNexus-RX queries DrugCentral for alternative compounds indicated for the "
-        "identical clinical condition. Each candidate alternative is evaluated through the two-tier safety gate before invoking machine learning. "
-        "Candidates exhibiting major DDInter interactions or high DrugCentral restrictions receive NOT RECOMMENDED. Candidates with unresolved "
-        "lookups receive REQUIRES CLINICAL REVIEW. Only candidates achieving ELIGIBLE status proceed to LightGBM risk scoring."
-    )
-    add_p(
-        "Eligible candidates are ordered by a deterministic composite risk formula:\n"
-        "FinalRisk = 0.50 · Risk_LGBM + 0.30 · Risk_DDI + 0.20 · Risk_Disease\n"
-        "where Risk_LGBM is the conservative upper bootstrap risk bound, Risk_DDI is the normalized interaction penalty (0.10 for minor, "
-        "0.30 for completed lookup with no record, 0.50 for moderate), and Risk_Disease is the normalized disease penalty (0.10 for low, "
-        "0.30 for none, 0.50 for moderate)."
-    )
-    add_p(
-        "The 50/30/20 weight distribution reflects an explicit, auditable engineering design choice: LightGBM receives 50% weight because it "
-        "is the only empirical component trained and calibrated across 4.91 million real-world adverse outcome reports; pairwise DDI safety "
-        "receives 30% weight to heavily penalize documented pharmacology risks; and drug-disease contraindications receive 20% weight as a "
-        "condition-specific safety boundary. For candidates with unsupported concomitant medications (DEGRADED_COVERAGE), the weights "
-        "shift to 25% LightGBM, 30% DDI, 20% drug-disease, and a 25% maximal coverage penalty. Deterministic tie-breaking ensures identical "
-        "rankings across executions without opaque neural stochasticity. Indian brand mapping is presented downstream as clinician-facing "
-        "dispensing support."
-    )
-
-    # -------------------------------------------------------------------------
-    # IX. SUPPLEMENTARY HGNN EVENT PROFILE
+    # IX. SUPPLEMENTARY HGNN EVENT PROFILING
     # -------------------------------------------------------------------------
     add_h1("IX. SUPPLEMENTARY HGNN EVENT PROFILE")
     add_p(
-        "To provide event-specific adverse reaction profiling beyond binary serious-outcome risk, VitaNexus-RX integrates a completed "
-        "heterogeneous graph neural network (HGNN). While LightGBM models overall report-level severity, the HGNN models granular multi-label "
-        "associations across 100 MedDRA Preferred Term adverse reactions. The model has fully completed both selection training (20 epochs) "
-        "and final refit training over the 2022Q1–2025Q4 modeling window, evaluated on the 2026Q1–Q2 temporal testing cohort."
-    )
-    add_p(
-        "The network architecture is implemented as HeterogeneousAdrNetwork(hidden_channels=96, output_channels=100) using PyTorch Geometric. "
-        "The graph schema incorporates four node types: report, drug, indication, and adverse reaction (ADR). It establishes ten directed "
-        "edge relations: report-primary suspect-drug, drug-reverse primary suspect-report, report-concomitant-drug, drug-reverse concomitant-report, "
-        "report-indication-indication, indication-reverse indication-report, drug-historically associated-ADR, ADR-reverse historically associated-drug, "
-        "indication-historically associated-ADR, and ADR-reverse indication associated-indication. Four node projection layers feed two "
-        "HeteroConv layers utilizing GraphSAGE operators (SAGEConv) with sum aggregation, residual skip connections, and ReLU activations, "
-        "projecting to a linear classification head producing 100 event logits passed through sigmoid activations."
-    )
-    add_p(
-        "On the temporal testing cohort, the HGNN achieved micro-AUPRC 0.156023, macro-AUPRC 0.129541, micro-F1 0.066962, precision 0.621854, "
-        "and recall 0.035386 across the 100 MedDRA reaction categories (Table VI). The HGNN is retained in the deployed architecture because "
-        "it is exposed directly in the clinician interface to provide supplementary event profiling, its transparent reporting of recall "
-        "provides honest benchmark data for extreme label imbalance, and its heterogeneous graph topology establishes an auditable foundation "
-        "for multi-label event modeling."
+        "While LightGBM classifies report-level seriousness, clinicians also benefit from event-specific reaction context. "
+        "VitaNexus-RX serves a supplementary HeterogeneousAdrNetwork (hidden_channels=96, output_channels=100 MedDRA reaction labels) "
+        "built with PyTorch Geometric GraphSAGE (SAGEConv) [24] convolutions across four node types (report, drug, indication, adr) "
+        "and ten directed relation types with target-edge leakage exclusion. Crucially, the deployed runtime artifact is the "
+        "epoch-20 selection checkpoint trained on 2022Q1–2024Q4 and evaluated on the 2025Q1–Q2 validation cohort (638,284 rows); "
+        "the 5-epoch final refit over 2022Q1–2025Q4 remains incomplete and unpromoted, so the service explicitly marks HGNN as "
+        "BASELINE / AUDIT_PENDING with rankingInfluence = none."
     )
 
     # -------------------------------------------------------------------------
-    # X. RESULTS AND ARTIFACT-BASED EVALUATION
+    # X. EXPERIMENTAL EVALUATION & TERMINOLOGY ABLATION
     # -------------------------------------------------------------------------
-    add_h1("X. RESULTS AND ARTIFACT-BASED EVALUATION")
-    add_h2("A. Baseline Model Comparison and Selection Justification")
+    add_h1("X. EVALUATION RESULTS AND ABLATIONS")
+    add_h2("A. Shared Development Validation Benchmarks")
     add_p(
-        "During model development, multiple scalable linear and probabilistic classifiers were evaluated on the 4,271,984-record "
-        "development training cohort (2022Q1–2024Q4) and benchmarked against the 638,284-record validation cohort (2025Q1–Q2) "
-        "under identical sparse feature representations. Table IV summarizes performance across candidate architectures under this shared validation split."
+        "Table IV compares classifiers trained identically on 2022Q1–2024Q4 (4,271,984 rows) and evaluated on 2025Q1–Q2 (638,284 rows). "
+        "LightGBM outperformed Linear Logistic (SGD) and Complement Naive Bayes in AUROC (0.8597), AUPRC (0.8766), and specificity "
+        "(64.43%), with measured hardware benchmark memory of 0.62 GB (2.91 GB projected full peak RAM)."
     )
 
-    # TABLE IV: Baseline Comparison
-    add_table_caption("IV", "Classifier Performance Comparison on FAERS Development Validation Cohort (638,284 Rows)")
-    t4 = doc.add_table(rows=4, cols=6)
-    t4.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(t4)
-    
-    headers_t4 = ["Model Architecture", "AUROC", "AUPRC", "F1 Score", "Sensitivity", "Specificity"]
-    for j, h in enumerate(headers_t4):
-        format_cell(t4.cell(0, j), h, bold=True, color=(255,255,255), align=WD_ALIGN_PARAGRAPH.CENTER)
-        set_cell_shading(t4.cell(0, j), "17395D")
-        set_cell_margins(t4.cell(0, j))
-
-    data_t4 = [
-        ("Complement Naive Bayes", "0.8390", "0.8383", "0.7948", "88.19%", "60.73%"),
-        ("Linear Logistic (SGD)", "0.8508", "0.8687", "0.7925", "87.23%", "61.66%"),
-        ("LightGBM (Selected Architecture)", "0.8597", "0.8766", "0.7994", "86.91%", "64.43%")
-    ]
-    for row_idx, data in enumerate(data_t4, start=1):
-        bg = "EBF8FF" if row_idx == 3 else ("F7FAFC" if row_idx % 2 == 1 else "FFFFFF")
-        is_bold = (row_idx == 3)
-        for col_idx, text in enumerate(data):
-            c = t4.cell(row_idx, col_idx)
-            format_cell(c, text, bold=is_bold, font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT if col_idx == 0 else WD_ALIGN_PARAGRAPH.CENTER)
-            set_cell_shading(c, bg)
-            set_cell_margins(c)
-
-    add_p(
-        "On the shared 638,284-row validation split, LightGBM demonstrated superior discrimination and positive-class balance "
-        "(AUROC 0.8597, AUPRC 0.8766, F1 0.7994, specificity 64.43%) compared to Linear Logistic regression (AUROC 0.8508, AUPRC 0.8687) "
-        "and Complement Naive Bayes (AUROC 0.8390, AUPRC 0.8383). LightGBM was selected as the operational prediction engine because "
-        "gradient boosted decision trees natively capture non-linear feature interactions among high-dimensional sparse categories without "
-        "requiring dense embeddings, train efficiently across millions of records within bounded memory, and yield deterministic decision paths "
-        "compatible with post-hoc isotonic calibration and CASEID-level bootstrap replication."
-    )
-    add_h2("B. Temporal Holdout Evaluation and Operating Point")
-    add_p(
-        "Following model selection on the 638K validation cohort, the selected LightGBM architecture was retrained on the full "
-        "development dataset (2022Q1–2025Q2) and frozen. This final model was evaluated on the separate, untouched 2026Q1–Q2 "
-        "temporal holdout consisting of 696,604 reports. Table V presents comprehensive evaluation metrics on this holdout cohort at "
-        "the frozen 0.389 operating cutoff, chosen on the disjoint 2025Q4 operating subset to maximize specificity while enforcing "
-        "a sensitivity floor of 90.0%."
+    add_table_caption("IV", "Classifier Comparison on 2025Q1–Q2 Validation Cohort (638,284 Rows)")
+    populate_table(
+        ["Model Architecture", "AUROC", "AUPRC", "F1 Score", "Sensitivity", "Specificity"],
+        [
+            ("Complement Naive Bayes", "0.8390", "0.8383", "0.7948", "88.19%", "60.73%"),
+            ("Linear Logistic (SGD)", "0.8508", "0.8687", "0.7925", "87.23%", "61.66%"),
+            ("LightGBM (Selected)", "0.8597", "0.8766", "0.7994", "86.91%", "64.43%"),
+        ],
+        center_cols=(1, 2, 3, 4, 5),
+        highlight_row=3,
     )
 
-    # TABLE V: Holdout Metrics
-    add_table_caption("V", "Frozen Selected Operating-Point Performance on 2026 Temporal Holdout")
-    t5 = doc.add_table(rows=10, cols=3)
-    t5.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(t5)
-    
-    headers_t5 = ["Metric / Parameter", "Measured Holdout Value", "Clinical Interpretation"]
-    for j, h in enumerate(headers_t5):
-        format_cell(t5.cell(0, j), h, bold=True, color=(255,255,255), align=WD_ALIGN_PARAGRAPH.CENTER)
-        set_cell_shading(t5.cell(0, j), "17395D")
-        set_cell_margins(t5.cell(0, j))
-
-    data_t5 = [
-        ("Evaluation Population", "696,604 Reports", "Untouched temporal holdout cohort (2026Q1–2026Q2)."),
-        ("AUROC", "0.8177", "Threshold-independent serious-outcome discrimination."),
-        ("AUPRC", "0.8212", "Area under precision-recall curve under class prevalence."),
-        ("Sensitivity (Recall)", "90.18%", "Successfully captures >90% of serious-outcome reports."),
-        ("Specificity", "54.04%", "Screens out over half of non-serious reports at safety cutoff."),
-        ("Precision / F1 Score", "69.07% / 0.7823", "Positive predictive balance at operating threshold 0.389."),
-        ("Accuracy / Balanced Acc.", "73.28% / 72.11%", "Overall classification accuracy across both outcome classes."),
-        ("Brier Score", "0.1743", "Mean squared error of probabilistic predictions."),
-        ("Expected Calibration Error (ECE)", "0.0358", "Demonstrates close alignment between predicted and empirical risk.")
-    ]
-    for row_idx, data in enumerate(data_t5, start=1):
-        bg = "F7FAFC" if row_idx % 2 == 1 else "FFFFFF"
-        for col_idx, text in enumerate(data):
-            c = t5.cell(row_idx, col_idx)
-            format_cell(c, text, font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT if col_idx != 1 else WD_ALIGN_PARAGRAPH.CENTER)
-            set_cell_shading(c, bg)
-            set_cell_margins(c)
-
-    add_h2("C. Conformal Prediction Set Reliability and HGNN Performance")
+    add_h2("B. 2026 Temporal Holdout, Calibration, and Conformal Breakdown")
     add_p(
-        "On the 2026 holdout, split conformal classification achieved empirical coverage of 0.8739 against a nominal 0.90 target, "
-        "with an average prediction set size of 1.3183, a singleton rate of 68.17%, and 0.0% empty sets. This modest coverage contraction "
-        "(0.8739 vs. 0.90) is expected under temporal distribution shift between the 2025Q4 calibration period and the 2026 evaluation period. "
-        "Because conformal guarantees rely on exchangeability, temporal drift in spontaneous reporting patterns naturally influences coverage, "
-        "underscoring the importance of periodic re-calibration. Table VI summarizes the completed HGNN event profile evaluation."
+        "Evaluating the frozen LightGBM model on the untouched 696,604-row 2026Q1–Q2 holdout yields threshold-independent AUROC "
+        "0.8177, AUPRC 0.8212, Brier 0.1743, and ECE 0.0358 (Table V). At the calibrated 0.389 operating point (selected on "
+        "2025Q4 to maximize specificity under sensitivity >= 0.90), holdout sensitivity reached 90.18% with specificity 54.04% (+1.45 "
+        "pp over the legacy 0.35 cutoff's 52.59% specificity). Split conformal evaluation (Fig. 6(a)) yielded marginal empirical coverage "
+        "of 87.39% (average set size 1.3183, 68.17% singletons, 31.83% ambiguous sets, 0.0% empty sets), with class-conditional "
+        "coverage of 93.06% for SERIOUS_OUTCOME vs. 80.95% for NO_DOCUMENTED_SERIOUS_OUTCOME under 2026 temporal shift."
     )
 
-    # TABLE VI: HGNN Metrics
-    add_table_caption("VI", "Supplementary HGNN Event-Profile Performance Metrics Across 100 MedDRA Labels")
-    t6 = doc.add_table(rows=7, cols=3)
-    t6.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(t6)
-    
-    headers_t6 = ["Performance Metric", "Measured Value", "Evaluation Context & Operational Role"]
-    for j, h in enumerate(headers_t6):
-        format_cell(t6.cell(0, j), h, bold=True, color=(255,255,255), align=WD_ALIGN_PARAGRAPH.CENTER)
-        set_cell_shading(t6.cell(0, j), "17395D")
-        set_cell_margins(t6.cell(0, j))
+    add_table_caption("V", "Frozen LightGBM Performance on 2026Q1–Q2 Holdout (n = 696,604)")
+    populate_table(
+        ["Metric (Threshold = 0.389)", "Holdout Value", "Metric / Uncertainty Diagnostic", "Holdout Value"],
+        [
+            ("AUROC / AUPRC", "0.8177 / 0.8212", "Brier Score / ECE", "0.1743 / 0.0358"),
+            ("Sensitivity / Specificity", "90.18% / 54.04%", "Conformal Marginal Coverage", "87.39% (target 90%)"),
+            ("Precision / F1 Score", "69.07% / 0.7823", "Serious / Non-Serious Cov.", "93.06% / 80.95%"),
+            ("Accuracy / Bal. Accuracy", "73.28% / 72.11%", "Singleton / Empty Set Rate", "68.17% / 0.00%"),
+        ],
+        center_cols=(1, 3),
+    )
 
-    data_t6 = [
-        ("Training & Refit Epochs", "20 Epochs (Completed)", "Fully converged selection checkpoint and refit model."),
-        ("Micro-AUPRC", "0.156023", "Area under PR curve across all 100 reaction labels."),
-        ("Macro-AUPRC", "0.129541", "Unweighted average PR curve across highly imbalanced labels."),
-        ("Micro-F1 Score", "0.066962", "Multi-label classification balance across MedDRA vocabulary."),
-        ("Precision / Recall", "0.621854 / 0.035386", "Demonstrates high positive precision with conservative recall."),
-        ("Output Representation", "Top-K Sigmoid Scores", "Displayed as ordered event diagnostic profile; not in ranking.")
-    ]
-    for row_idx, data in enumerate(data_t6, start=1):
-        bg = "F7FAFC" if row_idx % 2 == 1 else "FFFFFF"
-        for col_idx, text in enumerate(data):
-            c = t6.cell(row_idx, col_idx)
-            format_cell(c, text, font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT if col_idx != 1 else WD_ALIGN_PARAGRAPH.CENTER)
-            set_cell_shading(c, bg)
-            set_cell_margins(c)
+    add_h2("C. HGNN Baseline Comparison (2025Q1–Q2 Validation)")
+    add_p(
+        "Table VI compares the deployed epoch-20 HGNN against development baselines on 2025Q1–Q2 validation (638,284 rows). HGNN "
+        "achieved highest micro-AUPRC (0.1560) and macro-AUPRC (0.1295) as well as 62.19% micro-precision, while Multi-label MLP "
+        "retained higher micro-F1 (0.0839 vs. 0.0670) due to HGNN's conservative recall (0.0354)—confirming why HGNN remains a "
+        "supplementary profiler outside composite ranking."
+    )
+
+    add_table_caption("VI", "Supplementary HGNN vs. Baselines on 2025Q1–Q2 Validation (100 Labels)")
+    populate_table(
+        ["Model (2025Q1–Q2 Val)", "micro-AUPRC", "macro-AUPRC", "micro-F1", "Precision / Recall"],
+        [
+            ("Training Prevalence", "0.0305", "0.0124", "0.0000", "0.0000 / 0.0000"),
+            ("One-vs-Rest Logistic (SGD)", "0.0275", "0.0517", "0.0562", "0.0292 / 0.7358"),
+            ("Multi-label MLP", "0.1342", "0.1095", "0.0839", "0.4746 / 0.0460"),
+            ("HGNN (Epoch-20 Baseline)", "0.1560", "0.1295", "0.0670", "0.6219 / 0.0354"),
+        ],
+        center_cols=(1, 2, 3, 4),
+        highlight_row=4,
+    )
+
+    add_h2("D. Cross-Source Terminology Bridge Ablation")
+    add_p(
+        "Table VII and Fig. 6(b) quantify exact vocabulary coverage before (L1) vs. after (L1–L6) enabling the terminology bridge "
+        "across frozen LightGBM vocabularies without altering a single weight. DrugCentral indication recall rises from 15.39% to "
+        "19.29% (+100 concepts, +25.3% relative, 0 false ambiguities via 50 MedDRA token reorders, 26 preposition reorders, 23 "
+        "orthographic fixes, and 1 curated alias). Indian Medicine distinct generic coverage improves +22.7% relatively on candidate "
+        "drugs (36.35% to 44.58%), corresponding to 4,164/7,465 brand formulations (+679 brands, 46.68% to 55.78%), while DrugCentral "
+        "drug coverage rises from 54.61% to 62.21% (+207 drugs, with 28 ambiguous salt variants held safely behind L7)."
+    )
+
+    add_figure(DOCS_DIR / "fig6_empirical_results.png", "Fig. 6. (a) 2025Q3 isotonic reliability curve vs. 2026Q1–Q2 calibration/conformal shift; (b) L1 exact vs. L1–L6 terminology bridge coverage uplift.")
+
+    add_table_caption("VII", "Terminology Bridge Coverage Uplift Against Frozen LightGBM Vocabularies")
+    populate_table(
+        ["Source Dataset (Frozen Target)", "Exact (L1)", "Bridge (L1–L6)", "Relative Gain", "Gated Ambiguous"],
+        [
+            ("DrugCentral Ind. (n=2,566 vs 4,999)", "395 (15.39%)", "495 (19.29%)", "+25.3%", "0"),
+            ("DrugCentral Drugs (n=2,723 vs 4,358)", "1,487 (54.61%)", "1,694 (62.21%)", "+13.9%", "28"),
+            ("Indian Med. Generics (n=1,348 vs 4,358)", "490 (36.35%)", "601 (44.58%)", "+22.7%", "14"),
+            ("Indian Med. Brands (n=7,465 vs 4,358)", "3,485 (46.68%)", "4,164 (55.78%)", "+19.5%", "64"),
+            ("Indian Med. Brands vs Meds (n=7,465 vs 1,000)", "2,486 (33.30%)", "3,031 (40.60%)", "+21.9%", "8"),
+        ],
+        center_cols=(1, 2, 3, 4),
+    )
+
+    add_h2("E. End-to-End Consultation Verification Case Study")
+    add_p(
+        "To verify system integration, consider a 54-year-old female patient taking Metformin Hydrochloride and presenting for "
+        "Hypertensive disorder, contrasted under two candidate therapies: (1) prescribing the Indian brand formulation Acuvin "
+        "(Paracetamol/Acetaminophen + Tramadol) would previously fail with OUT_OF_VOCABULARY on candidate and indication; the "
+        "terminology bridge resolves the combination at L4 ('ACETAMINOPHEN TRAMADOL'), the indication at L2 ('HYPERTENSION'), and "
+        "concomitant Metformin Hydrochloride at L5 ('METFORMIN'), unlocking calibrated LightGBM + 20-bootstrap scoring with status=ok; "
+        "(2) conversely, when evaluating Aspirin alongside concurrent Warfarin for the same patient, DDInter [14] resolves Aspirin to "
+        "acetylsalicylic acid and flags a MAJOR bleeding interaction at Gate 1, issuing NOT_RECOMMENDED before LightGBM is consulted. "
+        "Full automated regression verification (79 Python pytest checks, 62 Vitest API checks, ESLint, Vite build, Prisma schema "
+        "validation, and live full-stack HTTP end-to-end execution returning 49 ranked Pain alternatives) passed cleanly."
+    )
 
     # -------------------------------------------------------------------------
     # XI. DISCUSSION AND LIMITATIONS
     # -------------------------------------------------------------------------
     add_h1("XI. DISCUSSION AND LIMITATIONS")
     add_p(
-        "The implementation boundaries established in Section I define the operational limits of this study: VitaNexus-RX is an "
-        "evidence-bounded clinical decision support system designed to assist clinician review; it does not claim clinical validation, "
-        "prevention of adverse reactions, or patient-level outcome prediction."
-    )
-    add_p(
-        "A. Safety Gate Behavior and Deterministic Logic: The primary clinical asset of VitaNexus-RX is its strict separation between "
-        "authoritative source records and statistical models. In conventional predictive prescribing systems, high-dimensional neural models "
-        "risk masking acute pairwise contraindications if composite scores appear favorable. By placing DDInter and DrugCentral safety gates "
-        "strictly ahead of ML inference, VitaNexus-RX guarantees that severe documented risks (such as a major DDI) irrevocably trigger "
-        "NOT RECOMMENDED status. Furthermore, distinguishing completed negative lookups from unresolved records prevents both alert "
-        "fatigue and false reassurances."
-    )
-    add_p(
-        "B. Cross-Source Terminology Resolution: The implemented seven-level terminology bridge addresses a critical operational bottleneck "
-        "in deploying frozen machine learning models. By resolving pharmaceutical salts, MedDRA syntax inversions, clinical synonyms, and "
-        "orthographic variations without altering model feature geometry, the bridge significantly improves system usability while maintaining "
-        "conservative fail-closed behavior on truly unsupported terms."
-    )
-    add_p(
-        "C. Evaluation Limitations: Several methodological limitations must be acknowledged. First, FAERS is a spontaneous reporting "
-        "repository characterized by significant reporting biases, under-reporting, and an absence of unexposed control populations. "
-        "Consequently, LightGBM predictions represent reporting-task outcome probabilities rather than prospective patient-level incidence. "
-        "Second, although evaluated on an untouched temporal holdout spanning 2026Q1–Q2, the system has not yet undergone multi-center "
-        "prospective cohort validation in active clinical electronic health records."
-    )
-    add_p(
-        "D. Implementation Boundaries: The system was intentionally engineered to operate on standard consumer and server hardware "
-        "without requiring GPU compute clusters during inference. The recommendation ordering relies on an explicit, inspectable 50/30/20 "
-        "formula rather than an end-to-end neural ranker. Furthermore, automated allergy screening and real-time electronic prescribing "
-        "feedback loops remain outside current scope."
-    )
-    add_p(
-        "E. Future Work: Future investigations will focus on prospective clinical usability trials, formal clinical governance reviews "
-        "of terminology crosswalks, multi-center EHR validation, and calibrating the supplementary HGNN architecture to explore whether "
-        "granular reaction profiles can be safely incorporated into multi-criteria recommendation policies."
+        "VitaNexus-RX demonstrates that deterministic pharmacology gates and statistical ML can coexist cleanly without sacrificing "
+        "auditability or clinical safety. Key limitations remain: First, FAERS is a spontaneous reporting repository without an exposed "
+        "cohort denominator, so LightGBM predicts report severity rather than prospective incidence. Second, temporal distribution drift "
+        "reduced split conformal empirical coverage from 90% nominal on 2025Q4 to 87.39% on 2026Q1–Q2 (with asymmetric class coverage "
+        "of 93.06% vs. 80.95%), motivating periodic recalibration or Mondrian class-conditional thresholds. Third, the deployed HGNN "
+        "remains an epoch-20 baseline with low recall (3.54%), excluded from ranking pending full refit completion and calibration. "
+        "Fourth, 80.71% of DrugCentral indications remain genuinely unrepresented in FAERS's top 4,999 indication vocabulary—reflecting "
+        "real corpus sparsity that is safely surfaced via OUT_OF_VOCABULARY rather than concealed."
     )
 
     # -------------------------------------------------------------------------
@@ -810,21 +685,12 @@ def build_paper():
     # -------------------------------------------------------------------------
     add_h1("XII. CONCLUSION")
     add_p(
-        "VitaNexus-RX provides a comprehensive, evidence-bounded framework for safety-aware medication review and same-indication "
-        "alternative recommendation. By integrating authoritative pharmacological registries with calibrated gradient boosted decision trees, "
-        "conformal uncertainty quantification, a seven-level clinical terminology bridge, and a supplementary heterogeneous graph neural network, "
-        "the architecture resolves critical trade-offs between predictive capability, terminology coverage, and clinical safety gating."
-    )
-    add_p(
-        "Quantitative evaluation on an untouched 2026 temporal holdout of 696,604 reports demonstrates strong discriminative performance "
-        "(AUROC 0.8177, AUPRC 0.8212, sensitivity 90.18%, specificity 54.04%, Brier score 0.1743, and ECE 0.0358) alongside robust conformal "
-        "prediction sets and a fully converged HGNN event profile. The system's deterministic 50/30/20 ranking policy provides transparent, "
-        "reproducible recommendations while ensuring that documented contraindications remain dominant."
-    )
-    add_p(
-        "Future research will prioritize prospective multi-center clinical validation and formal clinical governance integration. "
-        "The available evidence supports implementation and the stated report-target evaluation; it does not support patient-level "
-        "adverse-event prediction or clinical-effect claims."
+        "VitaNexus-RX integrates corrected DrugCentral provenance, tri-state DDInter and DrugCentral safety gating, a fail-closed "
+        "seven-level terminology bridge, calibrated LightGBM serious-outcome estimation (AUROC 0.8177, 90.18% sensitivity, 54.04% "
+        "specificity on 696,604 temporal holdout reports), conformal reliability diagnostics, and a supplementary epoch-20 HGNN event "
+        "profiler inside a deterministic 50/30/20 recommendation workflow. The framework bridges cross-source vocabularies without "
+        "retraining frozen artifacts while preserving strict clinical transparency boundaries. Future work will explore Mondrian "
+        "conformal calibration, completed HGNN refit calibration, and prospective clinician usability evaluation."
     )
 
     # -------------------------------------------------------------------------
@@ -832,17 +698,14 @@ def build_paper():
     # -------------------------------------------------------------------------
     add_h1("ACKNOWLEDGMENT")
     add_p(
-        "The authors acknowledge the public data resources and research infrastructures that made this study possible: the U.S. Food "
-        "and Drug Administration (FDA) for the Adverse Event Reporting System (FAERS) public data files; the DDInter research team for "
-        "the curated drug-drug interaction knowledge base; the DrugCentral team for the open-access drug and indication database; and "
-        "the contributors of the Indian Medicine Dataset for brand-to-generic pharmaceutical terminology records."
+        "The authors acknowledge the public pharmacovigilance and pharmacology infrastructures supporting this implementation: FDA "
+        "FAERS public quarterly releases, DDInter 2.0 [14], DrugCentral [15], and the Indian Medicine Dataset contributors."
     )
 
     # -------------------------------------------------------------------------
     # REFERENCES
     # -------------------------------------------------------------------------
     add_h1("REFERENCES")
-    
     references = [
         "[1] Y. Ren, Y. Shi, K. Zhang, X. Wang, Z. Chen, and H. Li, \"A Drug Recommendation Model Based on Message Propagation and DDI Gating Mechanism,\" IEEE Journal of Biomedical and Health Informatics, vol. 26, no. 7, pp. 3478–3488, Jul. 2022, doi: 10.1109/JBHI.2022.3160840.",
         "[2] T. Luo, T. Lin, C. Yang, L. Fan, and W. Wang, \"A Drug-Drug Interaction Prediction Method Based on Atomic 3D Position Encoding and Elastic Message Passing Graph Neural Network,\" IEEE Journal of Biomedical and Health Informatics, vol. 29, no. 9, pp. 6915–6925, Sep. 2025, doi: 10.1109/JBHI.2025.3575916.",
@@ -875,7 +738,7 @@ def build_paper():
         "[29] C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, \"On Calibration of Modern Neural Networks,\" in Proceedings of the 34th International Conference on Machine Learning (ICML), vol. 70, pp. 1321–1330, 2017.",
         "[30] A. Bate and S. J. Evans, \"Quantitative signal detection using spontaneous ADR reporting,\" Pharmacoepidemiology and Drug Safety, vol. 18, no. 6, pp. 427–436, Jun. 2009, doi: 10.1002/pds.1742.",
         "[31] D. W. Bates, G. J. Kuperman, S. Wang, T. Gandhi, A. Kittler, L. Volk, C. Spurr, R. Khorasani, M. Tsurikova, and J. M. Teich, \"Ten commandments for effective clinical decision support: making the practice of evidence-based medicine a reality,\" Journal of the American Medical Informatics Association, vol. 10, no. 6, pp. 523–530, Nov. 2003, doi: 10.1197/jamia.M1370.",
-        "[32] J. C. Platt, \"Probabilistic outputs for support vector machines and comparisons to regularized likelihood methods,\" in Advances in Large Margin Classifiers, A. J. Smola, P. Bartlett, B. Schölkopf, and D. Schuurmans, Eds. Cambridge, MA, USA: MIT Press, 1999, pp. 61–74."
+        "[32] J. C. Platt, \"Probabilistic outputs for support vector machines and comparisons to regularized likelihood methods,\" in Advances in Large Margin Classifiers, A. J. Smola, P. Bartlett, B. Schölkopf, and D. Schuurmans, Eds. Cambridge, MA, USA: MIT Press, 1999, pp. 61–74.",
     ]
 
     for ref in references:
@@ -887,10 +750,9 @@ def build_paper():
         p_ref.paragraph_format.space_after = Pt(1.5)
         p_ref.paragraph_format.line_spacing = 1.02
         r_ref = p_ref.add_run(ref)
-        r_ref.font.name = 'Times New Roman'
+        r_ref.font.name = "Times New Roman"
         r_ref.font.size = Pt(8.0)
 
-    # Save to both VitaNexus-RX IEEE 2.docx and VitaNexus-RX IEEE.docx
     out_file2 = DOCS_DIR / "VitaNexus-RX IEEE 2.docx"
     doc.save(out_file2)
     print(f"Successfully generated {out_file2}")
@@ -898,6 +760,7 @@ def build_paper():
     out_file_orig = DOCS_DIR / "VitaNexus-RX IEEE.docx"
     doc.save(out_file_orig)
     print(f"Successfully updated {out_file_orig}")
+
 
 if __name__ == "__main__":
     build_paper()
