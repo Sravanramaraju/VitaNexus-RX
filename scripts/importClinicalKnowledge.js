@@ -58,26 +58,55 @@ const importDrugIndicationRecords = async (file) => {
   return { processed, inserted, skipped };
 };
 
-// DrugCentral disease rows may acquire additional deterministic terminology
-// fields in later pipeline versions. Upsert by the existing source/version key
-// keeps re-imports idempotent while refreshing those non-patient reference rows.
+// Replace DrugCentral knowledge atomically from processed NDJSON artifacts
+// after fixing the `structures.id` join so corrupted legacy rows cannot linger,
+// while remapping any existing Consultation.indicationId references safely.
 const importDrugDiseaseRecords = async (file) => {
   let processed = 0; let inserted = 0; let batch = [];
   const writeBatch = async () => {
     if (!batch.length) return;
-    const results = await Promise.all(batch.map((record) => prisma.drugDiseaseKnowledge.upsert({
-      where: { normalizedDrug_normalizedDisease_relationship_source_datasetVersion: { normalizedDrug: record.normalizedDrug, normalizedDisease: record.normalizedDisease, relationship: record.relationship, source: record.source, datasetVersion: record.datasetVersion } },
-      update: record,
-      create: record,
-    })));
-    processed += batch.length; inserted += results.length; batch = [];
+    const result = await prisma.drugDiseaseKnowledge.createMany({ data: batch, skipDuplicates: true });
+    processed += batch.length; inserted += result.count; batch = [];
   };
   for await (const record of readNdjson(file)) {
     batch.push(record);
-    if (batch.length === 100) await writeBatch();
+    if (batch.length === 1000) await writeBatch();
   }
   await writeBatch();
   return { processed, inserted };
+};
+
+const remapConsultationIndications = async (consultations) => {
+  let remapped = 0;
+  for (const consultation of consultations) {
+    const normalizedIndication = consultation.indicationNormalized
+      || String(consultation.indication || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+    const normalizedDrug = String(consultation.candidateGeneric || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+    const match = (normalizedDrug
+      ? await prisma.drugIndicationKnowledge.findFirst({
+          where: { normalizedIndication, normalizedDrug, source: "DrugCentral" },
+          orderBy: { importedAt: "desc" },
+        })
+      : null)
+      || await prisma.drugIndicationKnowledge.findFirst({
+        where: { normalizedIndication, source: "DrugCentral" },
+        orderBy: { importedAt: "desc" },
+      });
+    if (match) {
+      await prisma.consultation.update({
+        where: { id: consultation.id },
+        data: {
+          indication: match.indication,
+          indicationId: match.id,
+          indicationNormalized: match.normalizedIndication,
+          indicationSource: match.source,
+          indicationDatasetVersion: match.datasetVersion,
+        },
+      });
+      remapped += 1;
+    }
+  }
+  return remapped;
 };
 
 const terminology = path.join(projectRoot, "data", "processed", "indian-medicine", "terminology.ndjson");
@@ -101,22 +130,18 @@ for (let index = 0; index < legacyDdinterIds.length; index += 1000) {
 const drugCentralDirectory = path.join(projectRoot, "data", "processed", "drugcentral");
 const diseaseFile = path.join(drugCentralDirectory, "drug-disease.ndjson");
 const indicationFile = path.join(drugCentralDirectory, "drug-indications.ndjson");
-// PostgreSQL COPY encodes null as `\\N`. The processor now maps it to null;
-// discard only legacy invalid reference rows before the refreshed upsert.
-await prisma.drugDiseaseKnowledge.deleteMany({ where: { source: "DrugCentral", OR: [{ existingDisease: "\\N" }, { umlsCui: "\\N" }, { snomedName: "\\N" }] } });
-// Remove rows produced by the retired substring classifier (`contraindication`
-// contains `indicat`) and invalid PostgreSQL null sentinels before re-import.
-await prisma.drugIndicationKnowledge.deleteMany({
-  where: {
-    source: "DrugCentral",
-    OR: [
-      { indication: "\\N" },
-      { normalizedIndication: "n" },
-      { NOT: { relationship: { in: POSITIVE_DRUGCENTRAL_INDICATION_RELATIONSHIPS, mode: "insensitive" } } },
-    ],
-  },
+const existingDrugCentralConsultations = await prisma.consultation.findMany({
+  where: { indicationSource: "DrugCentral" },
+  select: { id: true, indication: true, indicationNormalized: true, candidateGeneric: true },
 });
+if (fs.existsSync(diseaseFile)) {
+  await prisma.drugDiseaseKnowledge.deleteMany({ where: { source: "DrugCentral" } });
+}
+if (fs.existsSync(indicationFile)) {
+  await prisma.drugIndicationKnowledge.deleteMany({ where: { source: "DrugCentral" } });
+}
 const diseaseCount = fs.existsSync(diseaseFile) ? await importDrugDiseaseRecords(diseaseFile) : { processed: 0, inserted: 0 };
 const indicationCount = fs.existsSync(indicationFile) ? await importDrugIndicationRecords(indicationFile) : { processed: 0, inserted: 0, skipped: 0 };
-console.log(`Processed/imported terminology ${terminologyCount.processed}/${terminologyCount.inserted}, DDInter ${ddiCount.processed}/${ddiCount.inserted} (${legacyDdinterIds.length} legacy-normalized rows removed), DrugCentral disease ${diseaseCount.processed}/${diseaseCount.inserted}, DrugCentral indication ${indicationCount.processed}/${indicationCount.inserted} (${indicationCount.skipped} invalid or non-treatment rows skipped).`);
+const remappedConsultations = fs.existsSync(indicationFile) ? await remapConsultationIndications(existingDrugCentralConsultations) : 0;
+console.log(`Processed/imported terminology ${terminologyCount.processed}/${terminologyCount.inserted}, DDInter ${ddiCount.processed}/${ddiCount.inserted} (${legacyDdinterIds.length} legacy-normalized rows removed), DrugCentral disease ${diseaseCount.processed}/${diseaseCount.inserted}, DrugCentral indication ${indicationCount.processed}/${indicationCount.inserted} (${indicationCount.skipped} invalid or non-treatment rows skipped, ${remappedConsultations} consultations remapped).`);
 await prisma.$disconnect();

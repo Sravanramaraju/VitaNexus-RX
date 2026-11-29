@@ -31,25 +31,58 @@ const drugDiseaseAssessment = (relationship) => {
 // The dump is parsed as PostgreSQL COPY sections. No drug/disease pair is hard-coded:
 // relationship labels determine whether an imported row is a contraindication/caution
 // or an indication relation, and source fields preserve the original evidence text.
-const structures = new Map(); let table = null;
+const structures = new Map();
+const structureSynonyms = new Map();
+const structureIdentifiers = new Map();
+let table = null;
 for await (const line of readDump()) {
   const nextTable = copyTable(line); if (nextTable) { table = nextTable; continue; }
   if (line === "\\.") { table = null; continue; }
   if (table !== "structures" || !line) continue;
-  // DrugCentral `structures` COPY layout begins with `cd_id`, `cd_formula`, …
-  // and stores the canonical drug name at column 10 (zero-based index 9).
+  // DrugCentral `structures` COPY layout begins with `cd_id`, `cd_formula`, `cd_molweight`, `id`, ...
+  // `omop_relationship.struct_id`, `synonyms.id`, and `identifier.struct_id` reference `structures.id` (index 3),
+  // while the canonical drug name is stored at column 10 (index 9).
   const fields = line.split("\t");
-  const id = copyValue(fields[0]); const name = copyValue(fields[9]);
+  const id = copyValue(fields[3]); const name = copyValue(fields[9]);
   if (id && name) structures.set(id, name);
 }
 
 const diseaseOut = fs.createWriteStream(path.join(outputDirectory, "drug-disease.ndjson"));
 const indicationOut = fs.createWriteStream(path.join(outputDirectory, "drug-indications.ndjson"));
+const synonymOut = fs.createWriteStream(path.join(outputDirectory, "drug-synonyms.ndjson"));
+const CROSSWALK_ID_TYPES = new Set(["RXNORM", "UNII", "INN_ID", "UMLSCUI", "SNOMEDCT_US"]);
 let diseaseCount = 0; let indicationCount = 0; table = null;
 for await (const line of readDump()) {
   const nextTable = copyTable(line); if (nextTable) { table = nextTable; continue; }
   if (line === "\\.") { table = null; continue; }
-  if (table !== "omop_relationship" || !line) continue;
+  if (!line) continue;
+  if (table === "synonyms") {
+    const [, rawStructId, rawName, rawPreferred, rawParentId] = line.split("\t");
+    const structId = copyValue(rawStructId);
+    const synName = copyValue(rawName);
+    if (!structId || !synName || !structures.has(structId)) continue;
+    if (!structureSynonyms.has(structId)) structureSynonyms.set(structId, []);
+    structureSynonyms.get(structId).push({
+      name: synName,
+      normalizedName: normalize(synName),
+      preferred: copyValue(rawPreferred) === "1",
+      parentId: copyValue(rawParentId),
+    });
+    continue;
+  }
+  if (table === "identifier") {
+    const [, rawIdent, rawIdType, rawStructId] = line.split("\t");
+    const structId = copyValue(rawStructId);
+    const idType = copyValue(rawIdType);
+    const ident = copyValue(rawIdent);
+    if (!structId || !idType || !ident || !CROSSWALK_ID_TYPES.has(idType) || !structures.has(structId)) continue;
+    if (!structureIdentifiers.has(structId)) structureIdentifiers.set(structId, {});
+    const bucket = structureIdentifiers.get(structId);
+    if (!bucket[idType]) bucket[idType] = [];
+    if (!bucket[idType].includes(ident)) bucket[idType].push(ident);
+    continue;
+  }
+  if (table !== "omop_relationship") continue;
   const [, rawStructId, , rawRelationship, rawConceptName, rawUmlsCui, rawSnomedName] = line.split("\t");
   const structId = copyValue(rawStructId);
   const relationship = copyValue(rawRelationship);
@@ -74,5 +107,10 @@ for await (const line of readDump()) {
     indicationCount += 1;
   }
 }
-diseaseOut.end(); indicationOut.end();
-console.log(`Processed ${diseaseCount} DrugCentral drug-disease and ${indicationCount} indication relationships from ${version}.`);
+for (const [structId, genericDrug] of structures.entries()) {
+  const syns = structureSynonyms.get(structId) || [];
+  const identifiers = structureIdentifiers.get(structId) || {};
+  synonymOut.write(`${JSON.stringify({ structId, genericDrug, normalizedDrug: normalize(genericDrug), synonyms: syns, identifiers, source: "DrugCentral", datasetVersion: version })}\n`);
+}
+diseaseOut.end(); indicationOut.end(); synonymOut.end();
+console.log(`Processed ${diseaseCount} DrugCentral drug-disease, ${indicationCount} indication relationships, and ${structures.size} drug crosswalk records from ${version}.`);

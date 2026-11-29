@@ -1,6 +1,6 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { createApp } from "./app.js";
+import { createApp, rankTerminologyRecords } from "./app.js";
 
 const app = createApp();
 
@@ -35,5 +35,21 @@ describe("API boundary", () => {
     const response = await request(app).get("/api/v1/no-such-resource");
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("ranks exact and primary-field prefix terminology matches before generic substrings", () => {
+    const sample = [
+      { normalizedBrand: "acuvin tablet", normalizedGeneric: "paracetamol acetaminophen tramadol" },
+      { normalizedBrand: "calpol 120mg", normalizedGeneric: "paracetamol" },
+      { normalizedBrand: "paracetamol 500mg", normalizedGeneric: "paracetamol" },
+      { normalizedBrand: "paracet", normalizedGeneric: "paracetamol" },
+    ];
+    const ranked = rankTerminologyRecords(sample, "paracet", ["normalizedBrand", "normalizedGeneric"], 10);
+    expect(ranked.map((item) => item.normalizedBrand)).toEqual([
+      "paracet",
+      "paracetamol 500mg",
+      "acuvin tablet",
+      "calpol 120mg",
+    ]);
   });
 });

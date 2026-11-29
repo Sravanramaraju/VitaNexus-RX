@@ -20,9 +20,8 @@ export function PatientProvider({ children }) {
   const [activeVisitId, setActiveVisitId] = useState(null);
   const refreshPatients = useCallback(async () => {
     if (!doctor) { setPatients([]); return []; }
-    const result = await api("/patients");
-    const details = await Promise.all((result.items || result || []).map((patient) => api(`/patients/${patient.id}`)));
-    const mapped = details.map(uiPatient); setPatients(mapped); return mapped;
+    const result = await api("/patients?include=full");
+    const mapped = (result.items || result || []).map(uiPatient); setPatients(mapped); return mapped;
   }, [doctor]);
   useEffect(() => { refreshPatients().catch(() => setPatients([])); setActiveVisitId(null); }, [refreshPatients]);
 

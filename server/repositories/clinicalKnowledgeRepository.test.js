@@ -35,6 +35,27 @@ describe("DDInter terminology alignment", () => {
     const repository = createClinicalKnowledgeRepository({ drugInteractionKnowledge: { findMany: async () => { throw new Error("database offline"); } } });
     await expect(repository.evaluateDdiPair("Ibuprofen", "Warfarin")).resolves.toMatchObject({ status: "LOOKUP_FAILED", lookupCompleted: false });
   });
+
+  it("maps systemic salts and BAN/USAN synonyms in DDInter without collapsing topical routes", async () => {
+    const ddinterRows = [
+      { normalizedDrugA: "furosemide", normalizedDrugB: "metformin", drugA: "Furosemide", drugB: "Metformin", ddinterIdA: "DDInter701", ddinterIdB: "DDInter1102", rawSeverity: "Moderate", displaySeverity: "MODERATE", source: "DDInter 2.0", datasetVersion: "DDInter 2.0" },
+      { normalizedDrugA: "salbutamol", normalizedDrugB: "warfarin", drugA: "Salbutamol", drugB: "Warfarin", ddinterIdA: "DDInter1600", ddinterIdB: "DDInter1951", rawSeverity: "Minor", displaySeverity: "MINOR", source: "DDInter 2.0", datasetVersion: "DDInter 2.0" },
+    ];
+    const repository = createClinicalKnowledgeRepository({
+      drugInteractionKnowledge: { findMany: async () => ddinterRows },
+    });
+
+    expect(ddinterSearchTerms("Frusemide")).toEqual(["furosemide"]);
+    expect(ddinterSearchTerms("Albuterol")).toEqual(["salbutamol"]);
+    await expect(repository.evaluateDdiPair("Metformin Hydrochloride", "Frusemide")).resolves.toMatchObject({
+      status: "DOCUMENTED_INTERACTION",
+      interaction: { displaySeverity: "MODERATE" },
+    });
+    await expect(repository.evaluateDdiPair("Metformin Ophthalmic", "Frusemide")).resolves.toMatchObject({
+      status: "UNRESOLVED",
+      lookupCompleted: false,
+    });
+  });
 });
 
 const diseaseIdentity = "UMLS:C1234567";
