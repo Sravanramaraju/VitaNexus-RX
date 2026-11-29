@@ -1,4 +1,11 @@
 export const COMMON_DISEASES = ['Diabetes', 'Hypertension', 'Asthma', 'Kidney Disease', 'Liver Disease']
+export const COMMON_DISEASE_CODES = Object.freeze({
+  Diabetes: 'UMLS:C0011849',
+  Hypertension: 'UMLS:C0020538',
+  Asthma: 'UMLS:C0004096',
+  'Kidney Disease': 'UMLS:C0022658',
+  'Liver Disease': 'UMLS:C0023895',
+})
 export const COMMON_ALLERGIES = ['Penicillin', 'Sulfa Drugs', 'Aspirin', 'Food Allergies']
 export const ALLERGY_SEVERITY_OPTIONS = ['Mild', 'Moderate', 'Severe']
 export const TREATMENT_INDICATIONS = [

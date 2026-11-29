@@ -13,4 +13,4 @@ export const getOverallClinicalRiskReasons = () => [
   'Allergy information remains visible to the clinician but is not an automated input.',
 ]
 export const getRankingReasons = () => ['Candidates come from DrugCentral relationships for the selected indication only.', 'Safety gates exclude major DDInter interactions and high drug-disease restrictions before scoring.', 'The safety-aware score combines 50% uncertainty-adjusted LightGBM risk, 30% DDInter risk, and 20% DrugCentral drug-disease risk.', 'Conformal reliability modifies the LightGBM interpretation and has no separate ranking weight.', 'Allergy information is clinician reference only and is not used for ranking.']
-export const getFeedbackUsageReasons = () => ['Doctor feedback improves future recommendation ranking.', 'Personal identifiers are not used for model decisions.']
+export const getFeedbackUsageReasons = () => ['Clinician follow-up observations are recorded for audit and longitudinal patient review.', 'Saved follow-up notes do not modify frozen model weights or offline ranking rules.']

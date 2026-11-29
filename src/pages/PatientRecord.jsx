@@ -212,7 +212,7 @@ function Results({
 
             <section className="border-t border-border pt-4 dark:border-slate-700">
               <h3 className="text-sm font-bold">Drug–Disease Analysis</h3>
-              <div className="mt-3">
+              <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
                 <Metric label="Assessment"><AssessmentBadge severity={datasetResultLabel(safety?.drugDisease?.assessment, safety?.drugDisease?.dataStatus)} /></Metric>
                 <Metric label="Source">{safety?.drugDisease?.source || "DrugCentral"}</Metric>
                 {safety?.drugDisease?.findings?.map((finding, index) => <Metric key={`${finding.existingDisease}-${index}`} label={`${finding.existingDisease} / ${finding.proposedDrug}`} className="col-span-2">{finding.evidence || finding.relationship}</Metric>)}
@@ -580,7 +580,7 @@ function UpdatedRecommendations({ visit, historical, onBack }) {
     <div className="space-y-5">
       <ResultCard title="Follow-up Recommendation">
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-          Recommendations re-ranked after physician feedback.
+          Follow-up notes are recorded for clinical review; safety-aware alternative recommendations remain governed by the active ranking engine.
         </p>
         <div className="mt-4 space-y-4">
           {items.length ? (
@@ -815,7 +815,7 @@ export default function PatientRecord() {
         <div>
           <p className="eyebrow">Visit workspace</p>
           <h1 className="mt-1 text-2xl font-bold">
-            {activeVisit.prescribedDrug?.brand || "Consultation"}{" "}
+            {activeVisit.prescription?.medicine?.brand || activeVisit.prescribedDrug || "Consultation"}{" "}
             <span className="text-slate-400">-</span>{" "}
             {activeVisit.diagnosis || "Clinical review"}
           </h1>

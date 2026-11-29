@@ -8,6 +8,7 @@ import {
   ALLERGY_SEVERITY_OPTIONS,
   COMMON_ALLERGIES,
   COMMON_DISEASES,
+  COMMON_DISEASE_CODES,
   EXTENDED_ALLERGIES,
   EXTENDED_DISEASES,
 } from "../data/clinicalOptions";
@@ -62,7 +63,7 @@ function CurrentMedicationList({ items = [], onChange }) {
   return <div className="space-y-3">
     <div className="relative">
       <input className="input" value={selected ? `${selected.brand} (${selected.genericName})` : query} onChange={(event) => { setSelected(null); setQuery(event.target.value); setWarning(""); }} placeholder="Type a brand or generic name" />
-      {query && !selected && <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-card shadow-md dark:border-slate-600 dark:bg-slate-800">
+      {query && !selected && <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-card pb-2 shadow-md dark:border-slate-600 dark:bg-slate-800">
         {error ? <p className="px-3 py-2 text-xs text-danger">Lookup unavailable: {error}</p> : matches.length ? matches.map((item) => {
           const unsupported = item.currentMedicationModelSupported === false;
           return <button type="button" key={item.id} onClick={() => { setSelected(item); setQuery(""); setWarning(""); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-primary/10">
@@ -80,7 +81,7 @@ function CurrentMedicationList({ items = [], onChange }) {
     <div className="grid gap-2 sm:grid-cols-3"><input className="input" value={dosage} onChange={(event) => setDosage(event.target.value)} placeholder="Dosage (optional)" /><input className="input" value={frequency} onChange={(event) => setFrequency(event.target.value)} placeholder="Frequency (optional)" /><button type="button" className="btn-secondary" onClick={add}>Add medication</button></div>
     {warning && <p role="alert" className="text-xs font-medium text-warning">{warning}</p>}
     <p className="text-xs text-slate-500">All dataset medicines can be added. A red “No ADR Assessment” label means LightGBM does not contain that medicine in its current-medication vocabulary.</p>
-    {items.length > 0 && <div className="space-y-2">{items.map((item, index) => <div key={`${item.drugName || item.brand}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-700/50"><span><strong>Entered name: {item.enteredName || item.brand}</strong> · Generic name: {item.generic || item.drugName}{item.modelCoverage === false && <small className="mt-1 block font-semibold text-danger">No ADR Assessment</small>}<small className="block text-xs text-slate-500">Mapping source: {item.mappingSource || "Indian Medicine Dataset"}</small></span><div className="flex items-center gap-2"><select className="input py-1 text-xs" value={item.activeStatus || "active"} onChange={(event) => onChange(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, activeStatus: event.target.value } : entry))}><option value="active">Active</option><option value="completed">Completed</option><option value="discontinued">Discontinued</option></select><button type="button" className="rounded p-1 text-primary hover:bg-primary/10" onClick={() => setEditingIndex(index)} aria-label={`Edit ${item.drugName || item.brand}`}><Pencil size={15} /></button><button type="button" className="text-xs font-semibold text-danger" onClick={() => onChange(items.filter((_, entryIndex) => entryIndex !== index))}>Remove</button></div></div>)}</div>}
+    {items.length > 0 && <div className="space-y-2">{items.map((item, index) => <div key={`${item.drugName || item.brand}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-700/50"><span><strong>Entered name: {item.enteredName || item.brand}</strong> · Generic name: {item.generic || item.drugName}{item.modelCoverage === false && <small className="mt-1 block font-semibold text-danger">No ADR Assessment</small>}<small className="block text-xs text-slate-500">Mapping source: {item.mappingSource || "Indian Medicine Dataset"}</small></span><div className="flex items-center gap-2"><select className="input py-1 text-xs" value={item.activeStatus || "active"} onChange={(event) => onChange(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, activeStatus: event.target.value } : entry))}><option value="active">Active</option><option value="on-hold">On hold</option><option value="discontinued">Discontinued</option></select><button type="button" className="rounded p-1 text-primary hover:bg-primary/10" onClick={() => setEditingIndex(index)} aria-label={`Edit ${item.drugName || item.brand}`}><Pencil size={15} /></button><button type="button" className="text-xs font-semibold text-danger" onClick={() => onChange(items.filter((_, entryIndex) => entryIndex !== index))}>Remove</button></div></div>)}</div>}
     {editing && <div className="rounded-lg border border-primary/30 p-3"><p className="text-sm font-semibold">Edit {editing.drugName || editing.brand}</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-xs font-semibold">Dosage<input className="input mt-1" value={editing.dosage || ""} onChange={(event) => updateMedication({ dosage: event.target.value })} /></label><label className="text-xs font-semibold">Frequency<input className="input mt-1" value={editing.frequency || ""} onChange={(event) => updateMedication({ frequency: event.target.value })} /></label></div><button type="button" className="btn-secondary mt-3" onClick={() => setEditingIndex(null)}>Done</button></div>}
   </div>
 }
@@ -137,7 +138,18 @@ function ConditionPanel({ title, common, extended, kind, entries, onChange }) {
     );
   const changeCommon = (condition, checked) =>
     checked
-      ? onChange([...entries, kind === "allergy" ? { name: condition, severity: "Mild", isCustom: false } : { name: condition, duration: "", isCustom: false }])
+      ? onChange([
+          ...entries,
+          kind === "allergy"
+            ? { name: condition, severity: "Mild", isCustom: false }
+            : {
+                name: condition,
+                duration: "",
+                isCustom: false,
+                code: COMMON_DISEASE_CODES[condition] || null,
+                source: COMMON_DISEASE_CODES[condition] ? "DrugCentral" : "clinician-entered",
+              },
+        ])
       : onChange(entries.filter((entry) => entry.name !== condition));
   const addOther = () => {
     const finalName = name.trim();
@@ -326,12 +338,12 @@ function PrescribedDrug({ value, onChange }) {
           placeholder="Type a brand or generic name"
         />
         {query && (
-          <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-card shadow-md dark:border-slate-600 dark:bg-slate-800">
+          <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-card pb-2 shadow-md dark:border-slate-600 dark:bg-slate-800">
             {error ? <p className="px-3 py-2 text-xs text-danger">Lookup unavailable: {error}</p> : matches.length ? (
               matches.map((item) => (
                 <button
                   type="button"
-                  key={item.brand}
+                  key={item.id || `${item.brand}-${item.genericName}`}
                   onClick={() => {
                     onChange({
                       ...resolveDrugInput({ ...item, generic: item.genericName }),
