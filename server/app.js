@@ -121,6 +121,32 @@ const replaceProfileCollection = async (req, res, entity, schema, mapper) => {
   send(res, 200, patientResponse(result), req.requestId);
 };
 
+const termMatchScore = (record, query, fields) => {
+  if (!query) return 0;
+  let best = fields.length * 4;
+  for (let index = 0; index < fields.length; index += 1) {
+    const value = String(record[fields[index]] || "");
+    if (!value) continue;
+    let score = fields.length * 4 + index;
+    if (value === query) score = index * 4;
+    else if (value.startsWith(query)) score = index * 4 + 1;
+    else if (value.split(/\s+/).some((word) => word.startsWith(query))) score = index * 4 + 2;
+    else if (value.includes(query)) score = fields.length * 3 + index;
+    if (score < best) best = score;
+  }
+  return best;
+};
+
+export const rankTerminologyRecords = (records, query, fields, limit) => [...records]
+  .sort((first, second) => {
+    const firstRank = termMatchScore(first, query, fields);
+    const secondRank = termMatchScore(second, query, fields);
+    if (firstRank !== secondRank) return firstRank - secondRank;
+    return fields.map((field) => String(first[field] || "")).join(" ")
+      .localeCompare(fields.map((field) => String(second[field] || "")).join(" "));
+  })
+  .slice(0, limit);
+
 export const createApp = () => {
   const app = express();
   app.disable("x-powered-by");
@@ -176,9 +202,33 @@ export const createApp = () => {
   app.get("/api/v1/patients", authenticate, asyncRoute(async (req, res) => {
     const query = String(req.query.q || "").trim();
     const status = String(req.query.status || "").toLowerCase();
-    const patients = await prisma.patient.findMany({ where: { clinicianId: req.auth.clinicianId, deletedAt: null, ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" } }, { publicId: { contains: query, mode: "insensitive" } }] } : {}) }, include: { consultations: { select: { id: true, status: true, createdAt: true }, orderBy: { createdAt: "desc" } } }, orderBy: { updatedAt: "desc" }, take: Math.min(Number(req.query.limit || 50), 100) });
-    const summaries = patients.map((patient) => ({ id: patient.id, publicId: patient.publicId, name: patient.name, age: patient.age, gender: patient.gender, updatedAt: patient.updatedAt, latestConsultation: patient.consultations[0] || null, consultationCount: patient.consultations.length })).filter((patient) => !status || patient.latestConsultation?.status.toLowerCase().replace("_", "-") === status);
-    send(res, 200, { items: summaries, count: summaries.length }, req.requestId);
+    const includeFull = String(req.query.include || "").toLowerCase() === "full";
+    const patients = await prisma.patient.findMany({
+      where: {
+        clinicianId: req.auth.clinicianId,
+        deletedAt: null,
+        ...(query ? { OR: [{ name: { contains: query, mode: "insensitive" } }, { publicId: { contains: query, mode: "insensitive" } }] } : {}),
+      },
+      include: includeFull
+        ? patientInclude
+        : { consultations: { select: { id: true, status: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
+      orderBy: { updatedAt: "desc" },
+      take: Math.min(Number(req.query.limit || 50), 100),
+    });
+    const matchesStatus = (patient) => !status || patient.consultations[0]?.status.toLowerCase().replace("_", "-") === status;
+    const items = includeFull
+      ? patients.filter(matchesStatus).map(patientResponse)
+      : patients.map((patient) => ({
+          id: patient.id,
+          publicId: patient.publicId,
+          name: patient.name,
+          age: patient.age,
+          gender: patient.gender,
+          updatedAt: patient.updatedAt,
+          latestConsultation: patient.consultations[0] || null,
+          consultationCount: patient.consultations.length,
+        })).filter(matchesStatus);
+    send(res, 200, { items, count: items.length }, req.requestId);
   }));
   app.post("/api/v1/patients", authenticate, asyncRoute(async (req, res) => {
     const input = patientCreateSchema.parse(req.body);
@@ -354,26 +404,14 @@ export const createApp = () => {
   // Dataset search columns are normalized to lowercase. Normalize the clinician's
   // input in the same way so `Fe`, `fe`, and `FE` always produce the same list.
   const terminologyQuery = (value) => normalizedText(String(value || "")).toLowerCase();
-  const startsWithPrefix = (value, query) => value.startsWith(query);
-  // Fetch a bounded candidate set then rank the clinician's typed prefix before
-  // partial matches. This keeps one-letter autocomplete useful without loading a
-  // dataset into the browser or relying on an arbitrary alphabetical first page.
-  const rankTerminology = (records, query, fields, limit) => records
-    .sort((first, second) => {
-      const firstRank = Math.min(...fields.map((field) => startsWithPrefix(first[field], query) ? 0 : 1));
-      const secondRank = Math.min(...fields.map((field) => startsWithPrefix(second[field], query) ? 0 : 1));
-      if (firstRank !== secondRank) return firstRank - secondRank;
-      return fields.map((field) => first[field]).join(" ").localeCompare(fields.map((field) => second[field]).join(" "));
-    })
-    .slice(0, limit);
-  const terminologySearch = async (model, where, query, fields, limit) => {
-    const records = await prisma[model].findMany({ where, take: 400 });
-    return query ? rankTerminology(records, query, fields, limit) : records.slice(0, limit);
+  const terminologySearch = async (model, where, query, fields, limit, distinct) => {
+    const records = await prisma[model].findMany({ where, ...(distinct ? { distinct } : {}), take: 400 });
+    return query ? rankTerminologyRecords(records, query, fields, limit) : records.slice(0, limit);
   };
-  const prefixFirstSearch = async (model, prefixWhere, containsWhere, query, fields, limit) => {
-    const prefixRecords = await prisma[model].findMany({ where: prefixWhere, take: 400 });
-    if (prefixRecords.length) return rankTerminology(prefixRecords, query, fields, limit);
-    return terminologySearch(model, containsWhere, query, fields, limit);
+  const prefixFirstSearch = async (model, prefixWhere, containsWhere, query, fields, limit, distinct) => {
+    const prefixRecords = await prisma[model].findMany({ where: prefixWhere, ...(distinct ? { distinct } : {}), take: 400 });
+    if (prefixRecords.length) return rankTerminologyRecords(prefixRecords, query, fields, limit);
+    return terminologySearch(model, containsWhere, query, fields, limit, distinct);
   };
   const medicationItems = (records) => records.map((item) => ({ id: item.id, enteredName: item.brand, normalizedName: item.normalizedBrand, brand: item.brand, genericName: item.generic, mappingSource: item.source, mappingVersion: item.version }));
   const medicationItemsWithCoverage = async (records) => {
@@ -387,21 +425,38 @@ export const createApp = () => {
   };
   // Dataset terminology contains no patient data. Keeping these read-only lookups
   // public lets the clinical form recover even if an older browser session expires.
-  app.get("/api/v1/terminology/medications", asyncRoute(async (req, res) => { const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit); const records = q ? await prefixFirstSearch("medicationTerminology", { OR: [{ normalizedBrand: { startsWith: q } }, { normalizedGeneric: { startsWith: q } }] }, { OR: [{ normalizedBrand: { contains: q } }, { normalizedGeneric: { contains: q } }] }, q, ["normalizedBrand", "normalizedGeneric"], limit) : await terminologySearch("medicationTerminology", {}, q, ["normalizedBrand", "normalizedGeneric"], limit); send(res, 200, { items: await medicationItemsWithCoverage(records) }, req.requestId); }));
-  app.get("/api/v1/terminology/brands", asyncRoute(async (req, res) => { const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit); const records = await terminologySearch("medicationTerminology", q ? { normalizedBrand: { contains: q } } : {}, q, ["normalizedBrand"], limit); send(res, 200, { items: medicationItems(records) }, req.requestId); }));
-  app.get("/api/v1/terminology/generics", asyncRoute(async (req, res) => { const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit); const records = await terminologySearch("medicationTerminology", q ? { normalizedGeneric: { contains: q } } : {}, q, ["normalizedGeneric"], limit); const unique = records.filter((item, index, list) => list.findIndex((candidate) => candidate.normalizedGeneric === item.normalizedGeneric) === index); send(res, 200, { items: medicationItems(unique) }, req.requestId); }));
+  app.get("/api/v1/terminology/medications", asyncRoute(async (req, res) => {
+    const q = terminologyQuery(req.query.q);
+    const limit = terminologyLimit(req.query.limit);
+    let records;
+    if (q) {
+      const [brandPrefix, genericPrefix] = await Promise.all([
+        prisma.medicationTerminology.findMany({ where: { normalizedBrand: { startsWith: q } }, orderBy: { brand: "asc" }, take: 200 }),
+        prisma.medicationTerminology.findMany({ where: { normalizedGeneric: { startsWith: q } }, orderBy: { brand: "asc" }, take: 200 }),
+      ]);
+      const merged = [...brandPrefix, ...genericPrefix].filter((item, index, list) => list.findIndex((other) => other.id === item.id) === index);
+      records = merged.length
+        ? rankTerminologyRecords(merged, q, ["normalizedBrand", "normalizedGeneric"], limit)
+        : await terminologySearch("medicationTerminology", { OR: [{ normalizedBrand: { contains: q } }, { normalizedGeneric: { contains: q } }] }, q, ["normalizedBrand", "normalizedGeneric"], limit);
+    } else {
+      records = await terminologySearch("medicationTerminology", {}, q, ["normalizedBrand", "normalizedGeneric"], limit);
+    }
+    send(res, 200, { items: await medicationItemsWithCoverage(records) }, req.requestId);
+  }));
+  app.get("/api/v1/terminology/brands", asyncRoute(async (req, res) => { const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit); const records = q ? await prefixFirstSearch("medicationTerminology", { normalizedBrand: { startsWith: q } }, { normalizedBrand: { contains: q } }, q, ["normalizedBrand"], limit) : await terminologySearch("medicationTerminology", {}, q, ["normalizedBrand"], limit); send(res, 200, { items: medicationItems(records) }, req.requestId); }));
+  app.get("/api/v1/terminology/generics", asyncRoute(async (req, res) => { const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit); const records = q ? await prefixFirstSearch("medicationTerminology", { normalizedGeneric: { startsWith: q } }, { normalizedGeneric: { contains: q } }, q, ["normalizedGeneric"], 400, ["normalizedGeneric"]) : await terminologySearch("medicationTerminology", {}, q, ["normalizedGeneric"], 400, ["normalizedGeneric"]); const unique = records.slice(0, limit); send(res, 200, { items: medicationItems(unique) }, req.requestId); }));
   app.get("/api/v1/terminology/indications", asyncRoute(async (req, res) => {
     const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit);
     const positiveRelationship = { relationship: { in: POSITIVE_DRUGCENTRAL_INDICATION_RELATIONSHIPS, mode: "insensitive" }, NOT: { normalizedIndication: "n" } };
     const records = q
-      ? await prefixFirstSearch("drugIndicationKnowledge", { ...positiveRelationship, normalizedIndication: { startsWith: q } }, { ...positiveRelationship, normalizedIndication: { contains: q } }, q, ["normalizedIndication"], 400)
-      : await terminologySearch("drugIndicationKnowledge", positiveRelationship, q, ["normalizedIndication"], 400);
+      ? await prefixFirstSearch("drugIndicationKnowledge", { ...positiveRelationship, normalizedIndication: { startsWith: q } }, { ...positiveRelationship, normalizedIndication: { contains: q } }, q, ["normalizedIndication"], 400, ["normalizedIndication"])
+      : await terminologySearch("drugIndicationKnowledge", positiveRelationship, q, ["normalizedIndication"], 400, ["normalizedIndication"]);
     const unique = records.filter((item, index, list) => list.findIndex((candidate) => candidate.normalizedIndication === item.normalizedIndication) === index).slice(0, limit);
     const coverage = await adrPredictionProvider.checkTerms({ indications: unique.map((item) => item.indication) });
     const supported = coverage.status === "ok" ? new Map(coverage.indications.map((item) => [item.input, item.supported])) : new Map();
     send(res, 200, { items: unique.map((item) => ({ id: item.id, display: item.indication, normalizedName: item.normalizedIndication, source: item.source, datasetVersion: item.datasetVersion, relationship: item.relationship, modelSupported: supported.get(item.indication) ?? null })) }, req.requestId);
   }));
-  app.get("/api/v1/terminology/conditions", asyncRoute(async (req, res) => { const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit); const fields = ["normalizedDisease", "normalizedConceptName", "normalizedSnomedName"]; const prefixWhere = { OR: fields.map((field) => ({ [field]: { startsWith: q } })) }; const containsWhere = { OR: fields.map((field) => ({ [field]: { contains: q } })) }; const records = q ? await prefixFirstSearch("drugDiseaseKnowledge", prefixWhere, containsWhere, q, fields, 400) : await terminologySearch("drugDiseaseKnowledge", {}, q, fields, 400); const unique = records.filter((item, index, list) => list.findIndex((candidate) => (candidate.diseaseIdentity || candidate.normalizedDisease) === (item.diseaseIdentity || item.normalizedDisease)) === index).slice(0, limit); send(res, 200, { items: unique.map((item) => ({ display: item.existingDisease, normalizedName: item.normalizedDisease, code: item.umlsCui ? `UMLS:${item.umlsCui}` : null, diseaseIdentity: item.diseaseIdentity, conceptName: item.conceptName || null, snomedName: item.snomedName || null, source: item.source, datasetVersion: item.datasetVersion })) }, req.requestId); }));
+  app.get("/api/v1/terminology/conditions", asyncRoute(async (req, res) => { const q = terminologyQuery(req.query.q); const limit = terminologyLimit(req.query.limit); const fields = ["normalizedDisease", "normalizedConceptName", "normalizedSnomedName"]; const prefixWhere = { OR: fields.map((field) => ({ [field]: { startsWith: q } })) }; const containsWhere = { OR: fields.map((field) => ({ [field]: { contains: q } })) }; const records = q ? await prefixFirstSearch("drugDiseaseKnowledge", prefixWhere, containsWhere, q, fields, 400, ["diseaseIdentity"]) : await terminologySearch("drugDiseaseKnowledge", {}, q, fields, 400, ["diseaseIdentity"]); const unique = records.filter((item, index, list) => list.findIndex((candidate) => (candidate.diseaseIdentity || candidate.normalizedDisease) === (item.diseaseIdentity || item.normalizedDisease)) === index).slice(0, limit); send(res, 200, { items: unique.map((item) => ({ display: item.existingDisease, normalizedName: item.normalizedDisease, code: item.umlsCui ? `UMLS:${item.umlsCui}` : null, diseaseIdentity: item.diseaseIdentity, conceptName: item.conceptName || null, snomedName: item.snomedName || null, source: item.source, datasetVersion: item.datasetVersion })) }, req.requestId); }));
   app.get("/api/v1/terminology/adverse-events", authenticate, (req, res) => send(res, 200, { version: "2026.08", items: ["Nausea", "Rash", "Dizziness", "Headache", "Diarrhea", "Fatigue"] }, req.requestId));
 
   app.get("/api/v1/patient-intake-drafts/:scope", authenticate, asyncRoute(async (req, res) => { const draft = await prisma.intakeDraft.findUnique({ where: { clinicianId_scope: { clinicianId: req.auth.clinicianId, scope: req.params.scope } } }); if (!draft) throw Object.assign(new Error("Draft not found."), { status: 404, code: "DRAFT_NOT_FOUND" }); send(res, 200, draft, req.requestId); }));
