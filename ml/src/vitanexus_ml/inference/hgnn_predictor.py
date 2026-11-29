@@ -13,7 +13,8 @@ import torch
 from vitanexus_ml.config import PROJECT_ROOT
 from vitanexus_ml.models.hgnn import HeterogeneousAdrNetwork, RELATIONS, build_heterodata
 from vitanexus_ml.models.hgnn_post_training import verify_checkpoint_integrity
-from vitanexus_ml.normalization import normalize_drug, normalize_indication, normalize_sex
+from vitanexus_ml.normalization import normalize_sex
+from vitanexus_ml.terminology import ClinicalTerminologyBridge
 
 
 class HgnnArtifactsUnavailable(RuntimeError):
@@ -68,6 +69,11 @@ class HgnnPredictor:
         self.manifest = manifest
         self.vocabulary = vocabulary
         self.associations = associations
+        self.bridge = ClinicalTerminologyBridge(
+            candidate_vocab=associations.get("drug", {}).keys(),
+            medication_vocab=associations.get("drug", {}).keys(),
+            indication_vocab=associations.get("indication", {}).keys(),
+        )
         self.top_k = max(1, min(int(os.environ.get("HGNN_TOP_K_EVENTS", "10")), len(vocabulary)))
 
         model_metadata = manifest.get("model", {})
@@ -140,9 +146,13 @@ class HgnnPredictor:
         }
 
     def _prepare_input(self, request: dict) -> tuple[pd.DataFrame, dict, dict]:
-        candidate = normalize_drug(request["candidateDrug"]["canonicalName"])
-        indication = normalize_indication(request["indication"]["name"])
-        medications = sorted(normalize_drug(value) for value in request["patient"].get("currentMedications", []))
+        candidate_res = self.bridge.resolve_candidate(request["candidateDrug"]["canonicalName"])
+        indication_res = self.bridge.resolve_indication(request["indication"]["name"])
+        med_results = [self.bridge.resolve_medication(value) for value in request["patient"].get("currentMedications", [])]
+
+        candidate = candidate_res.resolved if candidate_res.supported else candidate_res.normalized
+        indication = indication_res.resolved if indication_res.supported else indication_res.normalized
+        medications = sorted(res.resolved if res.supported else res.normalized for res in med_results)
         age = request["patient"].get("age")
         sex = normalize_sex(request["patient"].get("sex"))
         unknown = []

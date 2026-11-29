@@ -11,7 +11,8 @@ import numpy as np
 from vitanexus_ml.config import ARTIFACT_ROOT, REPORT_ROOT
 from vitanexus_ml.conformal.split import prediction_set
 from vitanexus_ml.models.metrics import bootstrap_interval
-from vitanexus_ml.normalization import normalize_drug, normalize_indication, normalize_sex
+from vitanexus_ml.normalization import normalize_sex
+from vitanexus_ml.terminology import ClinicalTerminologyBridge, ResolutionResult
 
 
 class ArtifactsUnavailable(RuntimeError):
@@ -79,6 +80,12 @@ class LightGBMPredictor:
             raise ArtifactsUnavailable("Runtime requires 20 contiguous LightGBM bootstrap replicas.")
         self.bootstrap = [joblib.load(path) for path in replica_paths]
         self._validate_feature_schema()
+        builder = self.serious["featureBuilder"]
+        self.bridge = ClinicalTerminologyBridge(
+            candidate_vocab=builder.candidate_vocabulary,
+            medication_vocab=builder.medication_vocabulary,
+            indication_vocab=builder.indication_vocabulary,
+        )
         # report_root remains an accepted constructor argument for compatibility
         # with existing callers. Runtime ranking consumes calibrated probabilities,
         # not an offline-selected binary operating cutoff.
@@ -94,11 +101,34 @@ class LightGBMPredictor:
         if not expected or expected != model_features:
             raise ArtifactsUnavailable("LightGBM artifact feature schema does not match model feature ordering.")
 
+    def _resolve_candidate_input(self, candidate_payload: dict) -> ResolutionResult:
+        canonical = str(candidate_payload.get("canonicalName") or "")
+        result = self.bridge.resolve_candidate(canonical)
+        if result.status == "UNRESOLVED":
+            ingredients = [str(item).strip() for item in candidate_payload.get("ingredients", []) if str(item).strip()]
+            if len(ingredients) > 1:
+                combo_result = self.bridge.resolve_candidate(" + ".join(ingredients))
+                if combo_result.status != "UNRESOLVED":
+                    return ResolutionResult(
+                        input=canonical or result.input,
+                        normalized=result.normalized,
+                        resolved=combo_result.resolved,
+                        status=combo_result.status,
+                        tier=combo_result.tier,
+                        candidates=combo_result.candidates,
+                    )
+        return result
+
     def inspect_coverage(self, request: dict) -> dict:
-        candidate = normalize_drug(request["candidateDrug"]["canonicalName"])
-        indication = normalize_indication(request["indication"]["name"])
+        candidate_res = self._resolve_candidate_input(request["candidateDrug"])
+        indication_res = self.bridge.resolve_indication(request["indication"]["name"])
+        raw_medications = request["patient"].get("currentMedications", [])
+        med_results = [self.bridge.resolve_medication(value) for value in raw_medications]
+
+        candidate = candidate_res.resolved if candidate_res.supported else candidate_res.normalized
+        indication = indication_res.resolved if indication_res.supported else indication_res.normalized
         sex = normalize_sex(request["patient"].get("sex"))
-        current = [normalize_drug(value) for value in request["patient"].get("currentMedications", [])]
+        current = [res.resolved if res.supported else res.normalized for res in med_results]
         matrix, coverage = self.serious["featureBuilder"].transform_one({
             "age": request["patient"].get("age"),
             "sex": sex,
@@ -123,24 +153,28 @@ class LightGBMPredictor:
                 "indication": indication,
                 "currentMedications": current,
             },
+            "terminologyResolution": {
+                "candidateDrug": candidate_res.to_dict(),
+                "indication": indication_res.to_dict(),
+                "currentMedications": [res.to_dict() for res in med_results],
+            },
             "matrix": matrix,
         }
 
     def inspect_terms(self, request: dict) -> dict:
-        builder = self.serious["featureBuilder"]
         return {
             "status": "ok",
             "modelVersion": self.serious["versions"]["lightgbm"],
             "candidates": [
-                {"input": value, "normalized": normalize_drug(value), "supported": normalize_drug(value) in builder.candidate_vocabulary}
+                self.bridge.resolve_candidate(value).to_dict()
                 for value in request.get("candidates", [])
             ],
             "indications": [
-                {"input": value, "normalized": normalize_indication(value), "supported": normalize_indication(value) in builder.indication_vocabulary}
+                self.bridge.resolve_indication(value).to_dict()
                 for value in request.get("indications", [])
             ],
             "medications": [
-                {"input": value, "normalized": normalize_drug(value), "supported": normalize_drug(value) in builder.medication_vocabulary}
+                self.bridge.resolve_medication(value).to_dict()
                 for value in request.get("medications", [])
             ],
         }
@@ -149,6 +183,7 @@ class LightGBMPredictor:
         inspected = self.inspect_coverage(request)
         matrix = inspected.pop("matrix")
         coverage = inspected["inputCoverage"]
+        resolution = inspected["terminologyResolution"]
         if int(matrix.shape[1]) != len(self.serious["featureBuilder"].feature_names):
             raise ArtifactsUnavailable("Generated LightGBM feature schema does not match the persisted schema.")
         if inspected["status"] == "OUT_OF_VOCABULARY":
@@ -160,6 +195,7 @@ class LightGBMPredictor:
                 "versions": self.serious["versions"],
                 "inputCoverage": coverage,
                 "normalizedInput": inspected["normalizedInput"],
+                "terminologyResolution": resolution,
                 "dataWindow": self.serious["dataWindow"],
                 "generatedAt": datetime.now(timezone.utc).isoformat(),
                 "message": "LightGBM did not score this request because one or more inputs are outside the protected training vocabulary. Correct the listed input or use a validated model that covers it.",
@@ -214,6 +250,7 @@ class LightGBMPredictor:
             },
             "overall": overall,
             "inputCoverage": coverage,
+            "terminologyResolution": resolution,
             "dataWindow": self.serious["dataWindow"],
             "generatedAt": datetime.now(timezone.utc).isoformat(),
             "clinicalInterpretation": {

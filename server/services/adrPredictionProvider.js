@@ -86,7 +86,15 @@ const coverageSchema = z.object({
   }),
 });
 
-const termCoverageItemSchema = z.object({ input: z.string(), normalized: z.string(), supported: z.boolean() });
+const termCoverageItemSchema = z.object({
+  input: z.string(),
+  normalized: z.string(),
+  supported: z.boolean(),
+  resolved: z.string().nullable().optional(),
+  status: z.enum(["RESOLVED", "UNRESOLVED", "AMBIGUOUS"]).optional(),
+  tier: z.string().optional(),
+  candidates: z.array(z.string()).optional(),
+});
 const termCoverageSchema = z.object({
   status: z.literal("ok"),
   modelVersion: z.string().min(1),
