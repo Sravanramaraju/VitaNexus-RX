@@ -194,12 +194,17 @@ export const rankRecommendations = async ({ consultation, patient, knowledgeRepo
     ...await evaluateKnownSafety({ candidate, patient, knowledgeRepository }),
   })));
   const mlEligible = knownEvaluations.filter((candidate) => candidate.gate.status === "ELIGIBLE");
-  const mlResults = await provider.predictBatch(mlEligible.map((candidate, index) => buildAdrPredictionInput({
-    consultation,
-    patient,
-    requestId: `${requestId}:candidate:${index}`,
-    candidateGeneric: candidate.drug,
-  })));
+  const mlResults = [];
+  for (let offset = 0; offset < mlEligible.length; offset += 30) {
+    const chunk = mlEligible.slice(offset, offset + 30);
+    const chunkResults = await provider.predictBatch(chunk.map((candidate, index) => buildAdrPredictionInput({
+      consultation,
+      patient,
+      requestId: `${requestId}:candidate:${offset + index}`,
+      candidateGeneric: candidate.drug,
+    })));
+    mlResults.push(...chunkResults);
+  }
   const resultByDrug = new Map(mlEligible.map((candidate, index) => [candidate.drug, mlResults[index]]));
   const assessed = knownEvaluations.map((candidate) => scoreCandidate({ ...candidate, ml: resultByDrug.get(candidate.drug) || null }));
   const recommended = assessed.filter((candidate) => candidate.status === "RECOMMENDED").sort(compareRecommendations).map((candidate, index) => ({

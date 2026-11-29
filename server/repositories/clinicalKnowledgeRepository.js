@@ -6,7 +6,89 @@ const assessmentOrder = { HIGH: 3, MODERATE: 2, LOW: 1, NOT_EVALUATED: 0 };
 const ddinterSynonyms = Object.freeze({
   paracetamol: "acetaminophen",
   "paracetamol acetaminophen": "acetaminophen",
+  albuterol: "salbutamol",
+  frusemide: "furosemide",
+  lignocaine: "lidocaine",
+  amoxycillin: "amoxicillin",
+  ciclosporin: "cyclosporine",
+  adrenaline: "epinephrine",
+  noradrenaline: "norepinephrine",
+  pethidine: "meperidine",
+  chlorphenamine: "chlorpheniramine",
+  chlortalidone: "chlorthalidone",
+  sulphamethoxazole: "sulfamethoxazole",
+  aspirin: "acetylsalicylic acid",
 });
+const bidirectionalDrugAliases = Object.freeze({
+  paracetamol: ["acetaminophen"],
+  acetaminophen: ["paracetamol"],
+  albuterol: ["salbutamol"],
+  salbutamol: ["albuterol"],
+  frusemide: ["furosemide"],
+  furosemide: ["frusemide"],
+  lignocaine: ["lidocaine"],
+  lidocaine: ["lignocaine"],
+  amoxycillin: ["amoxicillin"],
+  amoxicillin: ["amoxycillin"],
+  ciclosporin: ["cyclosporine"],
+  cyclosporine: ["ciclosporin"],
+  adrenaline: ["epinephrine"],
+  epinephrine: ["adrenaline"],
+  noradrenaline: ["norepinephrine"],
+  norepinephrine: ["noradrenaline"],
+  pethidine: ["meperidine"],
+  meperidine: ["pethidine"],
+  chlorphenamine: ["chlorpheniramine"],
+  chlorpheniramine: ["chlorphenamine"],
+  chlortalidone: ["chlorthalidone"],
+  chlorthalidone: ["chlortalidone"],
+  clomifene: ["clomiphene"],
+  clomiphene: ["clomifene"],
+  sulphamethoxazole: ["sulfamethoxazole"],
+  sulfamethoxazole: ["sulphamethoxazole"],
+  aspirin: ["acetylsalicylic acid"],
+  "acetylsalicylic acid": ["aspirin"],
+});
+const systemicSaltTokens = new Set([
+  "hydrochloride", "hcl", "dihydrochloride", "sodium", "potassium",
+  "calcium", "magnesium", "sulfate", "sulphate", "tartrate", "bitartrate",
+  "maleate", "fumarate", "succinate", "phosphate", "acetate", "citrate",
+  "mesylate", "besylate", "bromide", "chloride", "hydrobromide", "nitrate",
+  "oxalate", "propionate", "valerate", "tosylate", "pamoate", "gluconate",
+  "lactate", "monohydrate", "dihydrate", "anhydrous", "tromethamine",
+  "disodium", "dipropionate", "furoate", "acetonide", "benzoate",
+]);
+const routeQualifiers = new Set([
+  "topical", "ophthalmic", "nasal", "otic", "vaginal", "inhalation",
+  "transdermal", "rectal", "intradermal", "subcutaneous", "intravenous",
+]);
+const hasRouteQualifier = (normalized = "") =>
+  normalized.split(" ").some((token) => routeQualifiers.has(token));
+const stripSystemicSalts = (normalized = "") =>
+  normalized.split(" ").filter((token) => token && !systemicSaltTokens.has(token)).join(" ");
+const expandDrugDiseaseTerms = (drug = "") => {
+  const parts = String(drug || "")
+    .split(/[+/]/)
+    .map((part) => normalizeClinicalTerm(part))
+    .filter(Boolean);
+  const terms = new Set();
+  for (const part of parts) {
+    terms.add(part);
+    for (const alias of bidirectionalDrugAliases[part] || []) {
+      terms.add(alias);
+    }
+    if (!hasRouteQualifier(part)) {
+      const stripped = stripSystemicSalts(part);
+      if (stripped && stripped !== part) {
+        terms.add(stripped);
+        for (const alias of bidirectionalDrugAliases[stripped] || []) {
+          terms.add(alias);
+        }
+      }
+    }
+  }
+  return [...terms];
+};
 // DDInter sometimes repeats a drug token in parentheses, for example
 // "Insulin aspart (aspart)". Remove a parenthetical only when every qualifier
 // token is already present outside it. Meaningful qualifiers such as
@@ -49,20 +131,41 @@ export const createClinicalKnowledgeRepository = (client) => {
   const resolveDdinterDrug = async (drug) => {
     const terms = ddiTerms(drug);
     if (!terms.length) return { status: "UNRESOLVED", enteredDrug: drug, terms: [], entities: [], reason: "EMPTY_TERM" };
+    const lookupTerms = [...new Set(terms.flatMap((term) => {
+      const candidates = [term];
+      if (!hasRouteQualifier(term)) {
+        const stripped = stripSystemicSalts(term);
+        if (stripped && stripped !== term) {
+          candidates.push(stripped, ddinterSynonyms[stripped] || stripped);
+        }
+      }
+      return candidates;
+    }).filter(Boolean))];
     const records = await client.drugInteractionKnowledge.findMany({
       where: {
         source: "DDInter 2.0",
-        OR: terms.flatMap((term) => [
+        OR: lookupTerms.flatMap((term) => [
           { normalizedDrugA: term }, { normalizedDrugA: { startsWith: `${term} ` } },
           { normalizedDrugB: term }, { normalizedDrugB: { startsWith: `${term} ` } },
         ]),
       },
     });
+    const collectEntities = (targetTerm) => records.flatMap((record) => [
+      ...(normalizeDdinterDrugName(record.drugA) === targetTerm ? [{ id: record.ddinterIdA, name: record.drugA, normalizedName: targetTerm }] : []),
+      ...(normalizeDdinterDrugName(record.drugB) === targetTerm ? [{ id: record.ddinterIdB, name: record.drugB, normalizedName: targetTerm }] : []),
+    ]).filter((entity, index, list) => list.findIndex((item) => (item.id || item.name) === (entity.id || entity.name)) === index);
+
     const resolutions = terms.map((term) => {
-      const entities = records.flatMap((record) => [
-        ...(normalizeDdinterDrugName(record.drugA) === term ? [{ id: record.ddinterIdA, name: record.drugA, normalizedName: term }] : []),
-        ...(normalizeDdinterDrugName(record.drugB) === term ? [{ id: record.ddinterIdB, name: record.drugB, normalizedName: term }] : []),
-      ]).filter((entity, index, list) => list.findIndex((item) => (item.id || item.name) === (entity.id || entity.name)) === index);
+      let entities = collectEntities(term);
+      if (!entities.length && !hasRouteQualifier(term)) {
+        const stripped = stripSystemicSalts(term);
+        const mappedStripped = ddinterSynonyms[stripped] || stripped;
+        if (mappedStripped && mappedStripped !== term) {
+          const strippedEntities = collectEntities(mappedStripped);
+          if (strippedEntities.length === 1) entities = strippedEntities;
+          else if (strippedEntities.length > 1) return { term, status: "AMBIGUOUS", entities: strippedEntities };
+        }
+      }
       if (!entities.length) return { term, status: "UNRESOLVED", entities: [] };
       if (entities.length > 1) return { term, status: "AMBIGUOUS", entities };
       return { term, status: "RESOLVED", entities };
@@ -192,8 +295,10 @@ export const createClinicalKnowledgeRepository = (client) => {
     }));
     const resolved = resolutions.filter((resolution) => resolution.status === "RESOLVED");
     if (!resolved.length) return { findings: [], resolutions };
+    const drugLookupTerms = expandDrugDiseaseTerms(candidateDrug);
+    const drugWhere = drugLookupTerms.length > 1 ? { in: drugLookupTerms } : (drugLookupTerms[0] || normalizedDrug);
     const records = await client.drugDiseaseKnowledge.findMany({
-      where: { normalizedDrug, diseaseIdentity: { in: [...new Set(resolved.map((resolution) => resolution.diseaseIdentity))] }, source: "DrugCentral" },
+      where: { normalizedDrug: drugWhere, diseaseIdentity: { in: [...new Set(resolved.map((resolution) => resolution.diseaseIdentity))] }, source: "DrugCentral" },
       orderBy: { importedAt: "desc" },
     });
     const findings = records.flatMap((record) => resolved
@@ -223,7 +328,7 @@ export const createClinicalKnowledgeRepository = (client) => {
       where: { normalizedIndication, source: "DrugCentral" },
       distinct: ["normalizedDrug"],
       orderBy: { genericDrug: "asc" },
-      take: 25,
+      take: 60,
     });
     return records.map((record) => ({
       genericDrug: record.genericDrug,

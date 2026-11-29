@@ -115,4 +115,26 @@ describe("safety-aware alternative ranking", () => {
     expect(withAllergyAndHgnn).toEqual(baseline);
     expect(baseline.filter((item) => item.status === "RECOMMENDED")[0].components).not.toHaveProperty("hgnnRisk");
   });
+
+  it("chunks predictBatch requests to respect the FastAPI 30-item limit", async () => {
+    const manyCandidates = Array.from({ length: 45 }, (_, index) => ({ genericDrug: `Drug ${index + 1}` }));
+    const chunkSizes = [];
+    const chunkRepository = {
+      ...repository,
+      findCandidateDrugs: async () => manyCandidates,
+      evaluateDdiPair: async () => ({ status: "NO_DOCUMENTED_INTERACTION", lookupCompleted: true, candidateResolution: { status: "RESOLVED" }, existingResolution: { status: "RESOLVED" } }),
+    };
+    const chunkProvider = {
+      predictBatch: async (inputs) => {
+        chunkSizes.push(inputs.length);
+        return inputs.map(() => ({
+          status: "ok",
+          overall: { adjustedRisk: 0.2, conformal: { predictionSet: ["NO_DOCUMENTED_SERIOUS_OUTCOME"] } },
+        }));
+      },
+    };
+    const results = await rankRecommendations({ consultation, patient, knowledgeRepository: chunkRepository, requestId: "chunk-test", provider: chunkProvider });
+    expect(chunkSizes).toEqual([30, 15]);
+    expect(results).toHaveLength(45);
+  });
 });
